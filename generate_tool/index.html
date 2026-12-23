@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>自驾旅行地图制作工坊 · Travel Map Generator Studio</title>
+  <link rel="stylesheet" href="css/studio.css" />
+</head>
+<body>
+  <!-- ====================================================================
+       Top Studio Toolbar
+       ==================================================================== -->
+  <header class="studio-header">
+    <div class="sh-left">
+      <div class="studio-logo">
+        <span class="studio-logo-mark">🧭</span>
+        <div class="studio-logo-text">
+          <span class="studio-logo-title">旅行地图制作工坊</span>
+          <span class="studio-logo-sub">Travel Map Generator Studio · 零服务器纯本地版</span>
+        </div>
+      </div>
+
+      <div class="db-status-badge" id="dbStatusBadge" title="内置全国省市区县 + 东南亚11国矢量边界、水系、干线路网与离线地标库，断网亦可制作与导出">
+        🗺️ 已内置全国省市区县 + 东南亚11国矢量底图与路网 · 离线可用
+      </div>
+
+      <div class="autosave-pill saved" id="autosaveStatus" title="所有修改实时保存在当前浏览器本地缓存中">
+        ✓ 本地自动保存已就绪
+      </div>
+    </div>
+
+    <div class="sh-actions">
+      <button type="button" class="tb-btn" id="btnNewBlank" title="清空当前所有内容，重置为全新的空模板（需确认）">
+        🧹 <span class="tb-label-hide-sm">新建空模板</span>
+      </button>
+
+      <!-- Preset Switcher Dropdown -->
+      <div class="dropdown-wrap" id="presetDropdownWrap">
+        <button type="button" class="tb-btn" id="btnPresetToggle">
+          🎯 <span>示例模板</span> ▾
+        </button>
+        <div class="dropdown-menu" id="presetDropdownMenu">
+          <button type="button" class="dropdown-item" data-preset="anhui2027">
+            <span class="dropdown-item-title">🏔️ 载入《2027春节安徽自驾》完整示范</span>
+            <span class="dropdown-item-desc">11天 · 双线A/B对比 · 含酒店/抢票闹钟/长途段/易堵点</span>
+          </button>
+          <button type="button" class="dropdown-item" data-preset="xiaoxinganling">
+            <span class="dropdown-item-title">🌲 载入《东北小兴安岭环线》完整示范</span>
+            <span class="dropdown-item-desc">多日北国森林边境自驾 · 含酒店/美食/门票与费用账单</span>
+          </button>
+          <button type="button" class="dropdown-item" data-preset="weekend3d">
+            <span class="dropdown-item-title">🏡 载入《周末3日古村自驾》示范</span>
+            <span class="dropdown-item-desc">3天2晚 · 精简微度假模板 · 含精品民宿/美食/预算账单</span>
+          </button>
+          <button type="button" class="dropdown-item" data-preset="sea_island">
+            <span class="dropdown-item-title">🌴 载入《新马泰·跨国海岛7日游》示范</span>
+            <span class="dropdown-item-desc">含✈️航班号/🚄城际列车/🚗海岛包车与东南亚11国矢量底图</span>
+          </button>
+          <div class="dropdown-divider"></div>
+          <button type="button" class="dropdown-item" data-preset="blank">
+            <span class="dropdown-item-title">🧹 新建空白行程</span>
+            <span class="dropdown-item-desc">清空当前数据，从零开始规划全新自驾/高铁旅行地图</span>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" class="tb-btn accent-indigo" id="btnOpenXlsxImport" title="上传 Excel (.xlsx) 行程账单表，零依赖原生解析日期、景点、住宿、美食与费用">
+        📊 <span class="tb-label-hide-sm">导入 Excel (.xlsx)</span>
+      </button>
+
+      <button type="button" class="tb-btn accent-indigo" id="btnOpenSmartImport" title="粘贴粗略文字攻略或表格，自动识别天数、酒店、景点与经纬度">
+        ⚡ <span class="tb-label-hide-sm">智能文本导入</span>
+      </button>
+
+      <button type="button" class="tb-btn" id="btnTriggerFileImport" title="导入之前导出的 HTML 地图文件（如 安徽2027/index.html）、Excel 或工程 JSON 备份">
+        📂 <span class="tb-label-hide-sm">导入 HTML / JSON</span>
+      </button>
+      <input type="file" id="hiddenFileInput" accept=".xlsx,.html,.htm,.json" style="display:none;" />
+      <input type="file" id="coverImgInput" accept="image/*" style="display:none;" />
+
+      <button type="button" class="tb-btn" id="btnSaveJson" title="下载当前工程完整 JSON 数据备份">
+        💾 <span class="tb-label-hide-sm">保存工程 JSON</span>
+      </button>
+
+      <button type="button" class="tb-btn accent-preview" id="btnOpenPreview" title="在全屏沙箱中真机测试生成的独立网页（支持桌面端与手机竖屏切换）">
+        🖥️ <span class="tb-label-hide-sm">全屏真机预览</span>
+      </button>
+
+      <button type="button" class="tb-btn primary-cta" id="btnExportHtml" title="校验并一键编译下载零依赖单文件 HTML 攻略地图">
+        🚀 <span>生成并下载 HTML</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ====================================================================
+       Main Split-Screen Workspace
+       ==================================================================== -->
+  <main class="studio-workspace">
+    <!-- Left Pane: 7-Step Structured Editor -->
+    <aside class="editor-pane" id="editorPane">
+      <nav class="step-tabs-nav" id="stepTabsNav" aria-label="编辑步骤导航">
+        <button type="button" class="step-tab-btn active" data-step="1">
+          <span class="step-tab-icon">📋</span>
+          <span class="step-tab-label">基础外观</span>
+        </button>
+        <button type="button" class="step-tab-btn" data-step="2">
+          <span class="step-tab-icon">📅</span>
+          <span class="step-tab-label">每日行程</span>
+          <span class="step-tab-count" id="badgeCountDays">0</span>
+        </button>
+        <button type="button" class="step-tab-btn" data-step="3">
+          <span class="step-tab-icon">🏨</span>
+          <span class="step-tab-label">已订酒店</span>
+          <span class="step-tab-count" id="badgeCountHotels">0</span>
+        </button>
+        <button type="button" class="step-tab-btn" data-step="4">
+          <span class="step-tab-icon">📍</span>
+          <span class="step-tab-label">景点美食</span>
+          <span class="step-tab-count" id="badgeCountSpots">0</span>
+        </button>
+        <button type="button" class="step-tab-btn" data-step="5">
+          <span class="step-tab-icon">🛣️</span>
+          <span class="step-tab-label">路线里程</span>
+          <span class="step-tab-count" id="badgeCountSegments">0</span>
+        </button>
+        <button type="button" class="step-tab-btn" data-step="6">
+          <span class="step-tab-icon">🎫</span>
+          <span class="step-tab-label">抢票/避堵</span>
+          <span class="step-tab-count" id="badgeCountGuides">0</span>
+        </button>
+        <button type="button" class="step-tab-btn" data-step="7">
+          <span class="step-tab-icon">💰</span>
+          <span class="step-tab-label">预算导出</span>
+        </button>
+      </nav>
+
+      <div class="editor-body" id="editorBody">
+        <!-- Step 1: Basic & Theme -->
+        <section class="step-panel active" id="stepPanel1" data-step-panel="1"></section>
+
+        <!-- Step 2: Daily Itinerary -->
+        <section class="step-panel" id="stepPanel2" data-step-panel="2"></section>
+
+        <!-- Step 3: Booked Hotels -->
+        <section class="step-panel" id="stepPanel3" data-step-panel="3"></section>
+
+        <!-- Step 4: Scenic Spots & Food POIs -->
+        <section class="step-panel" id="stepPanel4" data-step-panel="4"></section>
+
+        <!-- Step 5: Routes & >20km Segments -->
+        <section class="step-panel" id="stepPanel5" data-step-panel="5"></section>
+
+        <!-- Step 6: Tickets, Congestion & Tips -->
+        <section class="step-panel" id="stepPanel6" data-step-panel="6"></section>
+
+        <!-- Step 7: Expenses & Export Center -->
+        <section class="step-panel" id="stepPanel7" data-step-panel="7"></section>
+      </div>
+    </aside>
+
+    <!-- Resizable Splitter -->
+    <div class="pane-resizer" id="paneResizer" title="左右拖动调整编辑栏宽度（双击恢复默认宽度）"></div>
+
+    <!-- Right Pane: Live Interactive Vector Map Canvas -->
+    <section class="map-pane" id="mapPane">
+      <button type="button" class="collapse-editor-fab" id="btnExpandEditor">
+        ▶ 展开左侧编辑工作台
+      </button>
+
+      <!-- Top Floating Filter & Layer Bar -->
+      <div class="map-top-bar">
+        <div class="map-day-pills" id="mapDayPills">
+          <!-- Populated dynamically: 全图 / 核心区 / 🏨酒店 / D0..Dn / A线B线切换 -->
+        </div>
+
+        <div class="map-layer-bar" id="mapLayerBar">
+          <button type="button" class="m-pill" id="btnToggleCollapseEditor" title="收起左侧面板全屏看图">◀ 收起编辑</button>
+          <label class="m-layer-chk"><input type="checkbox" id="chkMapRoutes" checked />路线</label>
+          <label class="m-layer-chk"><input type="checkbox" id="chkMapSpots" checked />景点</label>
+          <label class="m-layer-chk"><input type="checkbox" id="chkMapStays" checked />住宿</label>
+          <label class="m-layer-chk"><input type="checkbox" id="chkMapCounties" checked />区县</label>
+          <label class="m-layer-chk"><input type="checkbox" id="chkMapRoads" checked />路网</label>
+          <label class="m-layer-chk"><input type="checkbox" id="chkMapWaters" checked />水系</label>
+          <label class="m-layer-chk"><input type="checkbox" id="chkMapDist" checked />里程</label>
+          <label class="m-layer-chk"><input type="checkbox" id="chkMapCong" checked />堵点</label>
+        </div>
+      </div>
+
+      <!-- Pick-Location Crosshair Banner -->
+      <div class="pick-mode-banner" id="pickModeBanner">
+        <span id="pickModeText">🎯 请在地图上点击选择目标位置（按 Esc 取消）</span>
+        <button type="button" class="btn btn-xs btn-danger-ghost" id="btnCancelPickMode">取消选点</button>
+      </div>
+
+      <!-- Right Floating Map Tools -->
+      <div class="map-side-tools">
+        <button type="button" class="map-tool-btn" id="btnZoomIn" title="放大地图">+</button>
+        <button type="button" class="map-tool-btn" id="btnZoomOut" title="缩小地图">−</button>
+        <button type="button" class="map-tool-btn" id="btnFitAll" title="适应全部行程点视野">🗺️ 全图</button>
+        <button type="button" class="map-tool-btn" id="btnFitCore" title="聚焦核心游览视野">🎯 核心</button>
+        <button type="button" class="map-tool-btn" id="btnSaveCoreView" title="将当前地图缩放视野保存为导出网页的默认【核心区】初始视野">📌 设为默认视野</button>
+        <button type="button" class="map-tool-btn active" id="btnTogglePinDrag" title="开启后可直接按住地图上的选中标记点拖拽微调位置">✋ 拖拽微调:开</button>
+      </div>
+
+      <!-- Vector Map Stage -->
+      <div class="studio-map-stage" id="studioMapStage">
+        <div id="studioMapViewport">
+          <svg id="studioMapSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div id="studioMarkerOverlay"></div>
+        </div>
+        <div id="studioTouchLayer"></div>
+      </div>
+
+      <!-- Bottom-Left Live Status Bar -->
+      <div class="map-status-bar" id="mapStatusBar">
+        <span id="mapZoomLabel">🗺️ 概览视图 (1.1x)</span>
+        <span>·</span>
+        <span id="mapCursorCoords">光标: --, --</span>
+        <span>·</span>
+        <span id="mapHintText">滚轮缩放 · 拖拽平移 · 点击标记跳转编辑</span>
+      </div>
+
+      <!-- Bottom-Right Quick Pin Inspector -->
+      <div class="map-inspector-card" id="mapInspectorCard"></div>
+    </section>
+  </main>
+
+  <!-- ====================================================================
+       Modal 1: Smart Text Itinerary Importer
+       ==================================================================== -->
+  <div class="modal-backdrop" id="smartImportModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>⚡ 智能文本 / 表格一键解析导入</h3>
+        <button type="button" class="btn btn-xs" id="btnCloseSmartImport">✕ 关闭</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12px;color:#475569;margin-bottom:10px;line-height:1.55;">
+          直接粘贴微信聊天记录、小红书/文档粗略攻略、Markdown 列表或 Excel 复制的表格文本。<br/>
+          系统将自动识别 <b>每日行程 (D1/D2/第几天)</b>、<b>入住酒店/民宿</b>、<b>游览景点</b>、<b>门票房价</b>，并调用内置全国离线地理库自动匹配经纬度与省市区县！
+        </p>
+
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <span style="font-size:11.5px;font-weight:700;color:#334155;">💡 点击填入示例体验：</span>
+          <button type="button" class="btn btn-xs btn-soft-sky" data-smart-sample="anhui">示例1：皖南黄山宏村3日自驾</button>
+          <button type="button" class="btn btn-xs btn-soft-indigo" data-smart-sample="shandong">示例2：济南泰山曲阜4日游</button>
+          <button type="button" class="btn btn-xs btn-soft-amber" data-smart-sample="ganqing">示例3：大西北敦煌张掖环线</button>
+          <button type="button" class="btn btn-xs btn-soft-sky" data-smart-sample="sea">示例4：🌴 新马泰巴厘岛东南亚跨国游</button>
+        </div>
+
+        <textarea id="smartImportTextarea" class="txa" style="min-height:210px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;" placeholder="# 2027五一皖南山水古村3日自驾
+D1 (5.1)：南京 -> 敬亭山（门票50元） -> 中国宣纸文化园（门票60元，提前预约） -> 住泾县月亮湾精品民宿 ¥460
+D2 (5.2)：月亮湾 -> 桃岭六道弯 -> 查济古镇（门票65元） -> 宏村（门票104元，必去），晚上住宏村月沼畔客栈 ¥580
+D3 (5.3)：宏村 -> 西递（门票104元） -> 屯溪老街（免费，吃臭鳜鱼毛豆腐） -> 返程"></textarea>
+
+        <div id="smartImportReportBox" style="margin-top:10px;display:none;"></div>
+      </div>
+      <div class="modal-foot">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#334155;cursor:pointer;">
+          <input type="checkbox" id="chkSmartAutoRoute" checked />
+          导入后立即自动计算真实道路轨迹与 &gt;20km 长途路段
+        </label>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn" id="btnPreviewSmartParse">🔍 预检解析结果</button>
+          <button type="button" class="btn btn-primary" id="btnApplySmartImport">⚡ 立即导入到工作台</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       Modal 1B: Excel (.xlsx) Workbook Native Importer
+       ==================================================================== -->
+  <div class="modal-backdrop" id="xlsxImportModal">
+    <div class="modal-card" style="width:640px;">
+      <div class="modal-head">
+        <h3>📊 导入 Excel (.xlsx) 行程与预算表</h3>
+        <button type="button" class="btn btn-xs" id="btnCloseXlsxModal">✕ 关闭</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12px;color:#475569;margin-bottom:10px;line-height:1.55;">
+          纯本地零依赖解析标准 <b>.xlsx</b> 工作簿（含合并单元格、多子表头、算式金额），自动提取每日行程、住宿酒店、景点门票、餐饮美食与分类账单，并离线匹配全国省市区县坐标。
+        </p>
+        <div class="xlsx-dropzone" id="xlsxDropZone">
+          <div class="xlsx-dropzone-icon">📊</div>
+          <div class="xlsx-dropzone-title">点击选择或拖拽 .xlsx 行程表到此处</div>
+          <div class="xlsx-dropzone-sub">纯浏览器本地解压解析，文件绝不上传任何服务器</div>
+          <input type="file" id="xlsxFileInput" accept=".xlsx" style="display:none;" />
+        </div>
+        <div id="xlsxSheetRow" style="display:none;margin-top:10px;align-items:center;gap:8px;">
+          <span style="font-size:12px;font-weight:700;color:#334155;white-space:nowrap;">📑 选择工作表：</span>
+          <select id="xlsxSheetSelect" class="sel sel-sm" style="flex:1;"></select>
+        </div>
+        <div id="xlsxReportBox" style="margin-top:10px;display:none;"></div>
+      </div>
+      <div class="modal-foot">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#334155;cursor:pointer;">
+          <input type="checkbox" id="chkXlsxAutoRoute" checked />
+          导入后立即自动规划真实高速/国省干道轨迹
+        </label>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-indigo" id="btnApplyXlsxImport" disabled>📊 立即导入到工作台</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       Modal 2: Export & Download HTML Dialog
+       ==================================================================== -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal-card" style="width:560px;">
+      <div class="modal-head">
+        <h3>🚀 生成并下载独立单文件 HTML 攻略地图</h3>
+        <button type="button" class="btn btn-xs" id="btnCloseExportModal">✕ 关闭</button>
+      </div>
+      <div class="modal-body" id="exportModalBody"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="btnExportPreviewFirst">🖥️ 先全屏真机预览</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-soft-indigo" id="btnExportAlsoJson">💾 顺便存一份 JSON</button>
+          <button type="button" class="btn btn-primary" id="btnConfirmDownloadHtml">⬇️ 立即下载 HTML 文件</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       Modal 2B: User Confirmation Dialog for Destructive Clear / Reset
+       ==================================================================== -->
+  <div class="modal-backdrop" id="confirmModal">
+    <div class="modal-card" style="width:440px;">
+      <div class="modal-head">
+        <h3 id="confirmModalTitle">⚠️ 请确认清空操作</h3>
+        <button type="button" class="btn btn-xs" id="btnCloseConfirmModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmModalMessage" style="font-size:13px;color:#334155;line-height:1.65;"></p>
+      </div>
+      <div class="modal-foot" style="justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn" id="btnCancelConfirmModal">取消</button>
+        <button type="button" class="btn btn-danger-solid" id="btnOkConfirmModal" style="background:#dc2626;border-color:#dc2626;color:#ffffff;">确认清空</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       Modal 3: Full-Window Standalone Device Preview (Desktop / Mobile)
+       ==================================================================== -->
+  <div class="preview-modal-backdrop" id="previewModal">
+    <div class="preview-toolbar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="font-size:13.5px;font-weight:800;">🖥️ 独立 HTML 成品真机沙箱预览</span>
+        <span style="font-size:11px;color:#94a3b8;" id="previewSizeBadge">零外部依赖单文件</span>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button type="button" class="tb-btn accent-preview" data-preview-device="desktop" id="btnPrevDesktop">💻 桌面宽屏</button>
+        <button type="button" class="tb-btn" data-preview-device="tablet" id="btnPrevTablet">📟 平板横屏</button>
+        <button type="button" class="tb-btn" data-preview-device="mobile" id="btnPrevMobile">📱 手机竖屏</button>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" class="tb-btn" id="btnRefreshPreview">🔄 刷新</button>
+        <button type="button" class="tb-btn primary-cta" id="btnDownloadFromPreview">⬇️ 直接下载此 HTML</button>
+        <button type="button" class="tb-btn" id="btnClosePreview">✕ 返回编辑器</button>
+      </div>
+    </div>
+    <div class="preview-stage" id="previewStage">
+      <iframe id="previewIframe" title="旅行地图真机预览沙箱"></iframe>
+    </div>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <!-- ====================================================================
+       Scripts (Strict Offline Relative Order — Zero External CDN!)
+       ==================================================================== -->
+  <script src="data/china-cities-geo.js"></script>
+  <script src="data/china-counties-part1.js"></script>
+  <script src="data/china-counties-geo.js"></script>
+  <script src="data/china-infra-places.js"></script>
+  <script src="data/sea-map-pack.js"></script>
+  <script src="data/presets-anhui.js"></script>
+  <script src="data/presets.js"></script>
+  <script src="js/geo-routing.js"></script>
+  <script src="js/xlsx-parser.js"></script>
+  <script src="js/importer.js"></script>
+  <script src="js/exporter.js"></script>
+  <script src="js/studio-map.js"></script>
+  <script src="js/studio-panels.js"></script>
+  <script src="js/studio-app.js"></script>
+</body>
+</html>

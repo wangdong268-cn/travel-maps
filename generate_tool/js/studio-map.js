@@ -1,0 +1,507 @@
+/**
+ * StudioMapController — Live Interactive Vector Map Canvas for Travel Map Studio
+ * Renders offline China cities/counties/waters/parks/roads + itinerary routes, pins & pick-mode.
+ */
+(function (root) {
+  "use strict";
+
+  const PASTEL_PALETTE = [
+    { fill: "#dbeafe", stroke: "#3b82f6" }, { fill: "#dcfce7", stroke: "#22c55e" }, { fill: "#fef3c7", stroke: "#f59e0b" },
+    { fill: "#f3e8ff", stroke: "#a855f7" }, { fill: "#ffe4e6", stroke: "#f43f5e" }, { fill: "#e0f2fe", stroke: "#0ea5e9" },
+    { fill: "#ffedd5", stroke: "#f97316" }, { fill: "#e0e7ff", stroke: "#6366f1" }, { fill: "#fef9c3", stroke: "#eab308" },
+    { fill: "#fce7f3", stroke: "#ec4899" }, { fill: "#d1fae5", stroke: "#10b981" }, { fill: "#ede9fe", stroke: "#8b5cf6" }
+  ];
+  const LABEL_SLOTS = [[9,0,false],[-9,0,true],[9,-18,false],[9,18,false],[-9,-18,true],[-9,18,true],[0,-24,false],[0,24,false],[14,-34,false],[14,34,false],[-14,-34,true],[-14,34,true],[18,-50,false],[18,50,false]];
+  const esc = v => v == null ? "" : String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const normCity = s => String(s || "").trim().replace(/(?:壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区|自治州|地区|府|省|州|邦|市)$/, "");
+  const isValidCoord = c => Array.isArray(c) && c.length >= 2 && Number.isFinite(+c[0]) && Number.isFinite(+c[1]) && Math.abs(+c[0]) <= 180 && Math.abs(+c[1]) <= 90;
+  const isSpotHotel = s => Boolean(s && (s.is_hotel || s.color_tag === "hotel" || s.category === "stay"));
+
+  function polylineMidCoord(paths) {
+    let best = null, bestLen = -1;
+    (paths || []).forEach(pts => {
+      if (!Array.isArray(pts) || pts.length < 2) return;
+      let total = 0;
+      for (let i = 1; i < pts.length; i++) {
+        if (isValidCoord(pts[i - 1]) && isValidCoord(pts[i])) {
+          total += Math.hypot(+pts[i][0] - +pts[i - 1][0], +pts[i][1] - +pts[i - 1][1]);
+        }
+      }
+      if (total > bestLen) { bestLen = total; best = { pts, total }; }
+    });
+    if (!best) return null;
+    if (best.total <= 1e-9) return best.pts[0];
+    const half = best.total / 2;
+    let acc = 0;
+    for (let i = 1; i < best.pts.length; i++) {
+      const a = best.pts[i - 1], b = best.pts[i];
+      if (!isValidCoord(a) || !isValidCoord(b)) continue;
+      const seg = Math.hypot(+b[0] - +a[0], +b[1] - +a[1]);
+      if (acc + seg >= half) {
+        const t = seg > 0 ? (half - acc) / seg : 0.5;
+        return [+a[0] + (+b[0] - +a[0]) * t, +a[1] + (+b[1] - +a[1]) * t];
+      }
+      acc += seg;
+    }
+    return best.pts[Math.floor(best.pts.length / 2)];
+  }
+
+  function ensureFeatureMeta(feat) {
+    if (!feat || !feat.geometry) return null;
+    const props = feat.properties || (feat.properties = {});
+    if (props.bbox && props.center) return props;
+    const g = feat.geometry, polys = g.type === "Polygon" ? [g.coordinates] : (g.type === "MultiPolygon" ? g.coordinates : []);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, sx = 0, sy = 0, n = 0;
+    for (const poly of polys) {
+      const ring = poly && poly[0]; if (!ring) continue;
+      for (const pt of ring) {
+        const x = +pt[0], y = +pt[1]; if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; sx += x; sy += y; n++;
+      }
+    }
+    if (!Number.isFinite(x0)) return null;
+    props.bbox = props.bbox || [x0, y0, x1, y1];
+    props.center = props.center || (n ? [+(sx / n).toFixed(4), +(sy / n).toFixed(4)] : [(x0 + x1) / 2, (y0 + y1) / 2]);
+    return props;
+  }
+
+  function ensurePolyBbox(item, key) {
+    if (!item || item.bbox) return item ? item.bbox : null;
+    const pts = item[key] || item.path || item.coords || item.ring; if (!Array.isArray(pts) || !pts.length) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const c of pts) if (c) { if (c[0] < x0) x0 = c[0]; if (c[0] > x1) x1 = c[0]; if (c[1] < y0) y0 = c[1]; if (c[1] > y1) y1 = c[1]; }
+    return (item.bbox = Number.isFinite(x0) ? [x0, y0, x1, y1] : null);
+  }
+
+  function StudioMapController(options) {
+    if (!(this instanceof StudioMapController)) return new StudioMapController(options);
+    const $ = id => document.getElementById(id);
+    Object.assign(this, {
+      options: Object.assign({}, options || {}), project: null, lastProjectId: null, hasInitialFit: false,
+      activeFilter: "CORE", branchMode: "BOTH", selectedSpotId: null, selectedRouteId: null, selectedSegmentId: null,
+      cosLat: 0.848, view: { centerLng: 117.28, centerLat: 31.86, scale: 120 }, renderedView: { centerLng: 117.28, centerLat: 31.86, scale: 120 },
+      regionBounds: { ALL: [114.5, 29.3, 119.8, 34.6], CORE: [115.5, 29.6, 119.2, 32.5] }, cityPastel: {}, cityPastelNorm: {},
+      pinDragEnabled: true, pickState: null, hitTargets: [], wheelTimer: null, rafPending: false,
+      elEditorPane: $("editorPane"), elStage: $("studioMapStage"), elViewport: $("studioMapViewport"), elSvg: $("studioMapSvg"),
+      elOverlay: $("studioMarkerOverlay"), elTouch: $("studioTouchLayer"), elDayPills: $("mapDayPills"), elPickBanner: $("pickModeBanner"),
+      elPickText: $("pickModeText"), elBtnCancelPick: $("btnCancelPickMode"), elZoomLabel: $("mapZoomLabel"), elCursorCoords: $("mapCursorCoords"),
+      elInspector: $("mapInspectorCard"), elBtnPinDrag: $("btnTogglePinDrag"), elBtnCollapse: $("btnToggleCollapseEditor"), elBtnExpand: $("btnExpandEditor"),
+      chk: { routes: $("chkMapRoutes"), spots: $("chkMapSpots"), stays: $("chkMapStays"), counties: $("chkMapCounties"), roads: $("chkMapRoads"), waters: $("chkMapWaters"), dist: $("chkMapDist"), cong: $("chkMapCong") }
+    });
+    this._bindEvents();
+    if (this.options.project) this.setProject(this.options.project, { fitView: true }); else this.render();
+  }
+
+  StudioMapController.create = opts => new StudioMapController(opts);
+  const proto = StudioMapController.prototype;
+
+  proto._toast = function (msg, type) {
+    if (typeof this.options.onToast === "function") return this.options.onToast(msg, type || "success");
+    const stack = document.getElementById("toastStack"); if (!stack) return;
+    const item = Object.assign(document.createElement("div"), { className: "toast-item " + (type || "success"), textContent: msg });
+    stack.appendChild(item); setTimeout(() => item.remove(), 2600);
+  };
+  proto._stageSize = function () { return [(this.elStage && this.elStage.clientWidth) || 800, (this.elStage && this.elStage.clientHeight) || 600]; };
+  proto.projectPt = function (lng, lat) { const [w, h] = this._stageSize(); return [w / 2 + (lng - this.view.centerLng) * this.cosLat * this.view.scale, h / 2 - (lat - this.view.centerLat) * this.view.scale]; };
+  proto.unprojectPt = function (x, y) { const [w, h] = this._stageSize(); return [this.view.centerLng + (x - w / 2) / (this.cosLat * this.view.scale), this.view.centerLat - (y - h / 2) / this.view.scale]; };
+  proto.getViewportBounds = function () { const [w, h] = this._stageSize(), [x0, y0] = this.unprojectPt(0, h), [x1, y1] = this.unprojectPt(w, 0); return [+x0.toFixed(4), +y0.toFixed(4), +x1.toFixed(4), +y1.toFixed(4)]; };
+  proto._updateStatusLabels = function (cursor) {
+    if (this.elZoomLabel) this.elZoomLabel.textContent = `${this.view.scale >= 165 ? "🔍 详情视图" : "🗺️ 概览视图"} (${(this.view.scale / 100).toFixed(1)}x)`;
+    if (cursor && this.elCursorCoords) this.elCursorCoords.textContent = `光标: ${cursor[0].toFixed(4)}, ${cursor[1].toFixed(4)}`;
+  };
+  proto._applyLiveTransform = function () {
+    if (!this.elViewport || !this.elStage) return;
+    const [w, h] = this._stageSize(), k = this.view.scale / this.renderedView.scale;
+    const bx = w / 2 + (this.view.centerLng - this.renderedView.centerLng) * this.cosLat * this.renderedView.scale, by = h / 2 - (this.view.centerLat - this.renderedView.centerLat) * this.renderedView.scale;
+    this.elViewport.style.transform = `translate3d(${(w / 2 - bx * k).toFixed(2)}px, ${(h / 2 - by * k).toFixed(2)}px, 0) scale(${k.toFixed(5)})`;
+    this._updateStatusLabels();
+  };
+  proto._computeBounds = function (pts, pad) {
+    if (root.GeoRoutingEngine && typeof root.GeoRoutingEngine.computeBounds === "function") return root.GeoRoutingEngine.computeBounds(pts, pad != null ? pad : 0.12);
+    const v = (pts || []).filter(isValidCoord); if (!v.length) return [104.0, 30.0, 118.0, 40.0];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    v.forEach(p => { if (p[0] < x0) x0 = +p[0]; if (p[0] > x1) x1 = +p[0]; if (p[1] < y0) y0 = +p[1]; if (p[1] > y1) y1 = +p[1]; });
+    const px = Math.max(0.04, (x1 - x0) * (pad || 0.12)), py = Math.max(0.03, (y1 - y0) * (pad || 0.12));
+    return [+(x0 - px).toFixed(4), +(y0 - py).toFixed(4), +(x1 + px).toFixed(4), +(y1 + py).toFixed(4)];
+  };
+
+  proto._syncDerivedGeo = function () {
+    const p = this.project || {}, spots = (p.spots || []).filter(s => isValidCoord(s.coords)), days = Array.isArray(p.days) ? p.days : [];
+    const spotMap = new Map(spots.map(s => [String(s.id), s])), allPts = [], corePts = [], hotelPts = [], visitedCities = [];
+    spots.forEach(s => {
+      const c = [+s.coords[0], +s.coords[1]]; allPts.push(c);
+      if (isSpotHotel(s) || s.stay_tag) hotelPts.push(c);
+      if (s.day !== "D0" || days.length <= 2) corePts.push(c);
+      const cn = String(s.city || "").trim(); if (cn && !visitedCities.includes(cn)) visitedCities.push(cn);
+    });
+    days.forEach(d => (d.paths || []).forEach(poly => (poly || []).forEach(pt => { if (isValidCoord(pt)) allPts.push([+pt[0], +pt[1]]); })));
+
+    const allB = this._computeBounds(allPts, 0.12), candCore = corePts.length ? this._computeBounds(corePts, 0.12) : allB;
+    const hotelB = hotelPts.length ? this._computeBounds(hotelPts, 0.14) : candCore, savedRb = (p.meta && p.meta.regionBounds) || {};
+    const rb = Object.assign({}, (p.geoSlice && p.geoSlice.regionBounds) || {}, { ALL: allB, CORE: candCore, HOTELS: hotelB });
+    if (Array.isArray(savedRb.CORE) && savedRb.CORE.length === 4) rb.CORE = savedRb.CORE.map(Number);
+    if (Array.isArray(savedRb.ALL) && savedRb.ALL.length === 4 && !allPts.length) rb.ALL = savedRb.ALL.map(Number);
+    days.forEach(d => {
+      if (!d.day) return;
+      const dPts = [];
+      (d.paths || []).forEach(poly => (poly || []).forEach(pt => { if (isValidCoord(pt)) dPts.push(pt); }));
+      (d.spot_ids || []).forEach(id => { const s = spotMap.get(String(id)); if (s) dPts.push(s.coords); });
+      spots.filter(s => s.day === d.day).forEach(s => dPts.push(s.coords));
+      if (dPts.length) rb[d.day] = this._computeBounds(dPts, 0.14);
+    });
+    this.regionBounds = rb;
+    const ref = rb.CORE || rb.ALL || [115, 30, 119, 34];
+    this.cosLat = Math.max(0.35, Math.cos(((+ref[1] + +ref[3]) / 2) * Math.PI / 180));
+    const pastel = Object.assign({}, (p.geoSlice && p.geoSlice.cityPastel) || {}, (p.meta && p.meta.cityPastel) || {});
+    let idx = Object.keys(pastel).length;
+    visitedCities.forEach(c => { if (!pastel[c]) pastel[c] = PASTEL_PALETTE[idx++ % PASTEL_PALETTE.length]; });
+    this.cityPastel = pastel; this.cityPastelNorm = {};
+    Object.keys(pastel).forEach(k => { this.cityPastelNorm[normCity(k)] = pastel[k]; });
+  };
+
+  proto.setProject = function (project, opts) {
+    const o = opts || {}, nextId = project && project.meta && project.meta.id;
+    const isNew = !this.hasInitialFit || Boolean(o.fitView) || (nextId && this.lastProjectId && nextId !== this.lastProjectId);
+    this.project = project || { meta: {}, days: [], spots: [] }; this.lastProjectId = nextId || this.lastProjectId;
+    const meta = this.project.meta || {};
+    if (isNew) {
+      this.branchMode = meta.enableBranches ? (meta.defaultBranch || "BOTH") : "BOTH";
+      this.activeFilter = meta.defaultFilter || "CORE";
+      this.selectedSpotId = this.selectedRouteId = this.selectedSegmentId = null; this._closeInspector();
+    } else if (this.selectedSpotId && !(this.project.spots || []).some(s => String(s.id) === String(this.selectedSpotId))) {
+      this.selectedSpotId = null; this._closeInspector();
+    }
+    this._syncDerivedGeo(); this.renderDayPills(); if (this.selectedSpotId) this._renderInspector();
+    if (isNew) { this.hasInitialFit = true; this.fitBounds(this.regionBounds[this.activeFilter] || this.regionBounds.CORE || this.regionBounds.ALL); } else this.render();
+  };
+
+  proto.renderDayPills = function () {
+    if (!this.elDayPills) return;
+    const p = this.project || {}, meta = p.meta || {}, seenDays = [];
+    (p.days || []).forEach(d => { if (d.day && !seenDays.includes(d.day)) seenDays.push(d.day); });
+    const items = [{ k: "ALL", l: "全图" }, { k: "CORE", l: "核心区" }, { k: "HOTELS", l: "🏨已订酒店" }].concat(seenDays.map(d => ({ k: d, l: d })));
+    let html = items.map(it => `<button type="button" class="m-pill ${this.activeFilter === it.k ? "active" : ""}" data-day-filter="${esc(it.k)}">${esc(it.l)}</button>`).join("");
+    if (meta.enableBranches) {
+      const bl = meta.branchLabels || {}, brs = [{ k: "ROUTE_A", l: bl.a || "🔵 A线", c: "#0284c7" }, { k: "ROUTE_B", l: bl.b || "🩷 B线", c: "#db2777" }, { k: "BOTH", l: bl.both || "双线对比", c: "#334155" }];
+      html += `<span style="width:1px;height:16px;background:#cbd5e1;margin:0 3px;"></span>` + brs.map(b => `<button type="button" class="m-pill ${this.branchMode === b.k ? "active" : ""}" data-branch-mode="${b.k}" style="${this.branchMode === b.k ? `background:${b.c};color:#fff;` : ""}">${esc(b.l)}</button>`).join("");
+    }
+    this.elDayPills.innerHTML = html;
+  };
+
+  proto.fitBounds = function (bd) {
+    if (!Array.isArray(bd) || bd.length < 4) return this.render();
+    const [w, h] = this._stageSize();
+    this.view.scale = Math.max(32, Math.min(36000, Math.min((w * 0.78) / Math.max(0.02, (bd[2] - bd[0]) * this.cosLat), (h * 0.78) / Math.max(0.02, bd[3] - bd[1]))));
+    this.view.centerLng = (bd[0] + bd[2]) / 2; this.view.centerLat = (bd[1] + bd[3]) / 2; this.render();
+  };
+  proto.fitAll = function () { this.setFilter("ALL"); };
+  proto.fitCore = function () { this.setFilter("CORE"); };
+  proto.focusDay = function (dayKey) { this.setFilter(dayKey); };
+  proto.setFilter = function (dayKey) { this.activeFilter = dayKey || "ALL"; this.selectedRouteId = this.selectedSegmentId = null; this.renderDayPills(); this.fitBounds(this.regionBounds[this.activeFilter] || this.regionBounds.ALL); if (typeof this.options.onFilterChange === "function") this.options.onFilterChange(this.activeFilter, this.branchMode); };
+  proto.setBranchMode = function (mode) { this.branchMode = mode || "BOTH"; this.renderDayPills(); this.render(); if (typeof this.options.onFilterChange === "function") this.options.onFilterChange(this.activeFilter, this.branchMode); };
+  proto.zoomBy = function (factor, pivotX, pivotY, fast) {
+    const [w, h] = this._stageSize(), px = pivotX !== undefined ? pivotX : w / 2, py = pivotY !== undefined ? pivotY : h / 2, [lng0, lat0] = this.unprojectPt(px, py);
+    this.view.scale = Math.max(32, Math.min(36000, this.view.scale * factor));
+    this.view.centerLng = lng0 - (px - w / 2) / (this.cosLat * this.view.scale); this.view.centerLat = lat0 + (py - h / 2) / this.view.scale;
+    if (fast) { this._applyLiveTransform(); clearTimeout(this.wheelTimer); this.wheelTimer = setTimeout(() => this.render(), 85); } else this.render();
+  };
+  proto.saveCoreView = function () {
+    if (!this.project) return;
+    const meta = this.project.meta || (this.project.meta = {}), rb = meta.regionBounds || (meta.regionBounds = {});
+    rb.CORE = this.regionBounds.CORE = this.getViewportBounds();
+    if (typeof this.options.onProjectChange === "function") this.options.onProjectChange(this.project, "save_core_view");
+    this._toast("📌 已将当前视野保存为导出网页默认【核心区】视野", "success");
+  };
+  proto.startPickLocation = function (targetLabel, callback) {
+    const label = String(targetLabel || "目标地点").trim(); this.pickState = { targetLabel: label, callback };
+    if (this.elPickText) this.elPickText.textContent = "🎯 请在地图上点击选择【" + label + "】的位置（按 Esc 取消）";
+    if (this.elPickBanner) this.elPickBanner.classList.add("active");
+    if (this.elStage) this.elStage.classList.add("picking-mode");
+    if (this.elTouch) this.elTouch.style.cursor = "crosshair";
+  };
+  proto.cancelPickLocation = function () { this.pickState = null; if (this.elPickBanner) this.elPickBanner.classList.remove("active"); if (this.elStage) this.elStage.classList.remove("picking-mode"); if (this.elTouch) this.elTouch.style.cursor = ""; };
+  proto.focusCoords = function (coords, minScale) { if (!isValidCoord(coords)) return; this.view.centerLng = +coords[0]; this.view.centerLat = +coords[1]; if (minScale && this.view.scale < minScale) this.view.scale = minScale; this.render(); };
+  proto.selectSpot = function (spotId, opts) {
+    const o = Object.assign({ pan: false, notify: true, openInspector: true }, opts || {}), spot = (this.project && this.project.spots || []).find(s => String(s.id) === String(spotId));
+    if (!spot) return;
+    this.selectedSpotId = spot.id; this.selectedSegmentId = null;
+    if (o.pan && isValidCoord(spot.coords)) { this.view.centerLng = +spot.coords[0]; this.view.centerLat = +spot.coords[1]; if (this.view.scale < 280) this.view.scale = 340; }
+    if (o.openInspector) this._renderInspector();
+    this.render(); if (o.notify && typeof this.options.onSelectSpot === "function") this.options.onSelectSpot(spot.id, spot);
+  };
+  proto.focusSpot = function (spotId) { this.selectSpot(spotId, { pan: true, notify: false, openInspector: true }); };
+  proto._closeInspector = function () { if (this.elInspector) { this.elInspector.classList.remove("open"); this.elInspector.innerHTML = ""; } };
+
+  proto._renderInspector = function () {
+    if (!this.elInspector || !this.project) return;
+    const spot = (this.project.spots || []).find(s => String(s.id) === String(this.selectedSpotId));
+    if (!spot) return this._closeInspector();
+    const hotel = isSpotHotel(spot), loc = [spot.province, spot.city, spot.district].filter((v, i, a) => v && a.indexOf(v) === i).join(" · ");
+    const coordStr = isValidCoord(spot.coords) ? `${(+spot.coords[0]).toFixed(4)}, ${(+spot.coords[1]).toFixed(4)}` : "未设坐标";
+    const badge = hotel ? `<span style="background:#4338ca;color:#fff;padding:1px 6px;border-radius:4px;font-size:10.5px;font-weight:800;">${esc(spot.stay_tag || "🏨 已订酒店")}</span>` : `<span style="background:#e0f2fe;color:#0369a1;padding:1px 6px;border-radius:4px;font-size:10.5px;font-weight:800;">${esc(spot.day_label || spot.day || "景点")}</span>`;
+    const price = spot.price_badge ? `<span style="background:#fef3c7;color:#92400e;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:700;">${esc(spot.price_badge)}</span>` : "";
+    this.elInspector.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;"><div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">${badge}${price}</div><button type="button" class="btn btn-xs" data-ins-act="close" title="关闭">✕</button></div><div style="font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:3px;">${esc(spot.name || "未命名地点")}</div><div style="font-size:11px;color:#64748b;margin-bottom:8px;">📍 ${esc(loc || "未知行政区")} · <span style="font-family:ui-monospace,monospace;">${coordStr}</span></div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-xs btn-primary" data-ins-act="edit">✏️ 在左侧展开编辑</button><button type="button" class="btn btn-xs btn-soft-sky" data-ins-act="zoom">🎯 放大定位</button><button type="button" class="btn btn-xs btn-danger-ghost" data-ins-act="delete">🗑️ 删除</button></div>`;
+    this.elInspector.classList.add("open");
+  };
+
+  proto._branchOk = function (x) { return !x || !this.project || !(this.project.meta && this.project.meta.enableBranches) || (!(this.branchMode === "ROUTE_A" && x.branch === "ROUTE_B") && !(this.branchMode === "ROUTE_B" && x.branch === "ROUTE_A")); };
+  proto._isRouteVisible = function (r) { return this.selectedRouteId ? r.id === this.selectedRouteId : (this._branchOk(r) && (this.activeFilter === "CORE" || this.activeFilter === "ALL" || this.activeFilter === "HOTELS" || r.day === this.activeFilter)); };
+  proto._isSpotVisible = function (s, days) {
+    if (!isValidCoord(s.coords)) return false;
+    if (this.activeFilter === "HOTELS") return isSpotHotel(s) || Boolean(s.stay_tag);
+    if (!this._branchOk(s)) return false;
+    if (this.activeFilter === "CORE" || this.activeFilter === "ALL") return true;
+    const dr = days.filter(r => this._isRouteVisible(r) && r.day === this.activeFilter);
+    return dr.length ? dr.some(r => (r.spot_ids || []).includes(s.id)) : s.day === this.activeFilter;
+  };
+
+  proto.render = function () {
+    if (!this.elSvg || !this.elOverlay || !this.elStage) return;
+    const p = this.project || {}, spots = Array.isArray(p.spots) ? p.spots : [], days = Array.isArray(p.days) ? p.days : [];
+    const slice = p.geoSlice || {}, extra = root.BUILTIN_MAP_EXTRA || {}, onChk = k => !this.chk[k] || this.chk[k].checked;
+    const showRoutes = onChk("routes"), showSpots = onChk("spots"), showStays = onChk("stays"), showCounties = onChk("counties");
+    const showRoads = onChk("roads"), showWaters = onChk("waters"), showDist = onChk("dist"), showCong = onChk("cong");
+    this.renderedView = { centerLng: this.view.centerLng, centerLat: this.view.centerLat, scale: this.view.scale };
+    if (this.elViewport) this.elViewport.style.transform = "none";
+    this.hitTargets = []; this._updateStatusLabels();
+
+    const [w, h] = this._stageSize(), isDetail = this.view.scale >= 165, [vMinLng, vMaxLat] = this.unprojectPt(-120, -120), [vMaxLng, vMinLat] = this.unprojectPt(w + 120, h + 120);
+    const inBbox = bb => !bb || !(bb[2] < vMinLng || bb[0] > vMaxLng || bb[3] < vMinLat || bb[1] > vMaxLat);
+    const ringToPath = ring => (!ring || !ring.length) ? "" : ring.map((c, i) => { const [x, y] = this.projectPt(c[0], c[1]); return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join(" ") + "Z";
+    const geomToPath = g => !g ? "" : g.type === "Polygon" ? g.coordinates.map(ringToPath).join(" ") : g.type === "MultiPolygon" ? g.coordinates.map(pl => pl.map(ringToPath).join(" ")).join(" ") : "";
+    const coordsToPath = pts => (!pts || pts.length < 2) ? "" : pts.map((c, i) => { const [x, y] = this.projectPt(c[0], c[1]); return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join(" ");
+    const cities = (root.BUILTIN_CITIES_GEO && root.BUILTIN_CITIES_GEO.features) || (slice.citiesGeo && slice.citiesGeo.features) || [];
+    const counties = (root.BUILTIN_COUNTIES_GEO && root.BUILTIN_COUNTIES_GEO.features) || (slice.countiesGeo && slice.countiesGeo.features) || [];
+    const pickLayer = k => (extra[k] && extra[k].length ? extra[k] : slice[k]) || [], roadNet = pickLayer("roadNetwork");
+    const cityStyle = n => n ? (this.cityPastel[n] || this.cityPastelNorm[normCity(n)] || null) : null;
+    let svg = "", defs = "", hwySvg = "", leaders = "", overlay = "";
+
+    cities.forEach(f => { const pr = ensureFeatureMeta(f); if (pr && inBbox(pr.bbox) && !cityStyle(pr.name)) svg += `<path d="${geomToPath(f.geometry)}" fill="#f4f7fb" stroke="#cbd5e1" stroke-width="1.0" />`; });
+    cities.forEach(f => { const pr = ensureFeatureMeta(f), st = pr && cityStyle(pr.name); if (pr && st && inBbox(pr.bbox)) svg += `<path d="${geomToPath(f.geometry)}" fill="${esc(st.fill)}" fill-opacity="0.82" stroke="${esc(st.stroke)}" stroke-width="1.5" />`; });
+    if (showCounties && this.view.scale >= 85) counties.forEach(f => { const pr = ensureFeatureMeta(f); if (pr && inBbox(pr.bbox)) svg += `<path d="${geomToPath(f.geometry)}" fill="none" stroke="rgba(100,116,139,0.26)" stroke-width="0.75" />`; });
+    pickLayer("scenicParks").forEach(sp => { if (inBbox(ensurePolyBbox(sp, "ring"))) svg += `<path d="${ringToPath(sp.ring)}" fill="#b6ecc8" fill-opacity="0.58" stroke="#86efac" stroke-width="0.6" />`; });
+    if (showWaters) {
+      pickLayer("waterLines").forEach(rv => { if (inBbox(ensurePolyBbox(rv, "coords"))) { const d = coordsToPath(rv.coords); if (d) svg += `<path d="${d}" fill="none" stroke="#93c5fd" stroke-width="${Number(rv.width) || 1.8}" stroke-linecap="round" stroke-linejoin="round" opacity="0.65" />`; } });
+      pickLayer("waterPolygons").forEach(wp => { if (inBbox(ensurePolyBbox(wp, "ring"))) svg += `<path d="${ringToPath(wp.ring)}" fill="#bfdbfe" fill-opacity="0.55" stroke="#60a5fa" stroke-width="0.8" />`; });
+    }
+    if (showRoads && this.view.scale >= 135) {
+      pickLayer("railways").forEach(rw => { if (inBbox(ensurePolyBbox(rw, "coords"))) { const d = coordsToPath(rw.coords); if (d) svg += `<path d="${d}" fill="none" stroke="#b4bec8" stroke-width="1.6" stroke-linecap="round" opacity="0.65" /><path d="${d}" fill="none" stroke="#fff" stroke-width="1.1" stroke-dasharray="6,6" stroke-linecap="round" opacity="0.85" />`; } });
+      roadNet.forEach(rn => { if (rn.type === "prov" && inBbox(ensurePolyBbox(rn, "path"))) { const d = coordsToPath(rn.path); if (d) svg += `<path d="${d}" fill="none" stroke="#dfc075" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" /><path d="${d}" fill="none" stroke="#fff3a8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.95" />`; } });
+      roadNet.forEach((rn, idx) => {
+        if (rn.type !== "hwy" || !inBbox(ensurePolyBbox(rn, "path"))) return;
+        const d = coordsToPath(rn.path); if (d) svg += `<path d="${d}" fill="none" stroke="#e38d3b" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.92" /><path d="${d}" fill="none" stroke="#fab369" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.96" />`;
+        const vis = (rn.path || []).map(c => this.projectPt(c[0], c[1])).filter(pt => pt[0] > -60 && pt[0] < w + 60 && pt[1] > -60 && pt[1] < h + 60);
+        if (vis.length >= 4 && rn.name) {
+          const mid = Math.floor(vis.length / 2), sub = vis.slice(Math.max(0, mid - 8), Math.min(vis.length, mid + 9));
+          let len = 0; for (let k = 1; k < sub.length; k++) len += Math.hypot(sub[k][0] - sub[k - 1][0], sub[k][1] - sub[k - 1][1]);
+          if (len >= 58) { if (sub[sub.length - 1][0] < sub[0][0]) sub.reverse(); defs += `<path id="s_hwy_${idx}" d="${sub.map((pt, i) => (i ? "L" : "M") + pt[0].toFixed(1) + "," + pt[1].toFixed(1)).join(" ")}" />`; hwySvg += `<text class="s-hwy-text" dy="3.5"><textPath href="#s_hwy_${idx}" startOffset="50%" text-anchor="middle">${esc(rn.name)}</textPath></text>`; }
+        }
+      });
+    }
+
+    if (showRoutes) {
+      const transPlaced = [];
+      days.forEach(r => {
+        if (!this._isRouteVisible(r)) return;
+        const sel = this.selectedRouteId === r.id, op = this.selectedRouteId ? (sel ? 1 : 0.28) : 0.92, wt = sel ? 5.2 : 3.6;
+        const dashStr = Array.isArray(r.dash) ? r.dash.join(",") : (r.dash || "");
+        (r.paths || []).forEach(pts => { const d = coordsToPath(pts); if (d) svg += `<path d="${d}" fill="none" stroke="#fff" stroke-width="${wt + 2.4}" stroke-linecap="round" stroke-linejoin="round" opacity="${op * 0.9}" /><path d="${d}" fill="none" stroke="${esc(r.color || "#0284c7")}" stroke-width="${wt}" ${dashStr ? `stroke-dasharray="${esc(dashStr)}"` : ""} stroke-linecap="round" stroke-linejoin="round" opacity="${op}" />`; });
+        const tNo = String(r.transport_no || "").trim();
+        if (tNo && (r.transport_mode === "train" || r.transport_mode === "flight" || dashStr)) {
+          const mid = polylineMidCoord(r.paths);
+          if (mid) {
+            let [mx, my] = this.projectPt(mid[0], mid[1]);
+            if (mx >= -60 && mx <= w + 60 && my >= -25 && my <= h + 25) {
+              while (transPlaced.some(b => Math.abs(b[0] - mx) < 56 && Math.abs(b[1] - my) < 19)) my += 20;
+              transPlaced.push([mx, my]);
+              const isFl = r.transport_mode === "flight" || (!r.transport_mode && /9,6|8,6/.test(dashStr));
+              const clr = r.color || (isFl ? "#7c3aed" : "#ea580c");
+              const pw = Math.max(58, tNo.length * 7.5 + 26);
+              this.hitTargets.push({ l: mx - pw / 2, r: mx + pw / 2, t: my - 12, b: my + 12, prio: 2, act: () => { this.selectedRouteId = this.selectedRouteId === r.id ? null : r.id; this.render(); } });
+              overlay += `<div class="s-trans-pill ${isFl ? "is-flight" : "is-train"}" style="left:${mx.toFixed(1)}px;top:${my.toFixed(1)}px;border-color:${esc(clr)};color:${esc(clr)};">${isFl ? "✈️" : "🚄"} ${esc(tNo)}</div>`;
+            }
+          }
+        }
+      });
+    }
+    if (this.selectedSegmentId) {
+      const seg = (p.segmentsOver20km || []).find(s => s.id === this.selectedSegmentId), d = seg && coordsToPath(seg.path);
+      if (d) svg += `<path d="${d}" fill="none" stroke="#f59e0b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" /><path d="${d}" fill="none" stroke="#dc2626" stroke-width="3.6" stroke-dasharray="6,4" stroke-linecap="round" stroke-linejoin="round" />`;
+    }
+
+    cities.forEach(f => {
+      const pr = f.properties, tgt = Boolean(pr && pr.name && cityStyle(pr.name));
+      if (!pr || !pr.center || !pr.name || (!tgt && this.view.scale < 80)) return;
+      const [x, y] = this.projectPt(pr.center[0], pr.center[1]);
+      if (x >= -40 && x <= w + 40 && y >= -20 && y <= h + 20) overlay += `<div class="s-city-label ${tgt ? "" : "corridor"}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;">${esc(pr.name)}</div>`;
+    });
+    if (showCounties && isDetail) {
+      const placed = [];
+      counties.forEach(f => {
+        const pr = f.properties; if (!pr || !pr.center || !pr.name || !inBbox(pr.bbox)) return;
+        const [x, y] = this.projectPt(pr.center[0], pr.center[1]);
+        if (x >= -40 && x <= w + 40 && y >= -20 && y <= h + 20 && (this.view.scale >= 260 || !placed.some(b => Math.abs(b[0] - x) < 46 && Math.abs(b[1] - y) < 15))) {
+          placed.push([x, y]); overlay += `<div class="s-county-label" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;">${esc(pr.name)}</div>`;
+        }
+      });
+    }
+    if (showRoads && isDetail) {
+      const placed = [];
+      roadNet.forEach(rn => {
+        if (rn.type !== "prov" || !rn.label_pos || !inBbox(rn.bbox)) return;
+        const [x, y] = this.projectPt(rn.label_pos[0], rn.label_pos[1]);
+        if (x >= -30 && x <= w + 30 && y >= -20 && y <= h + 20 && !placed.some(b => Math.abs(b[0] - x) < 48 && Math.abs(b[1] - y) < 18)) {
+          placed.push([x, y]); overlay += `<div class="s-prov-badge" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;">${esc(rn.code || rn.name)}</div>`;
+        }
+      });
+    }
+    if (showDist && (isDetail || this.selectedSegmentId)) {
+      const placed = [];
+      (p.segmentsOver20km || []).forEach(seg => {
+        if (!seg || !isValidCoord(seg.mid_coords) || !this._branchOk(seg) || (!isDetail && this.selectedSegmentId !== seg.id)) return;
+        if (this.activeFilter !== "CORE" && this.activeFilter !== "ALL" && this.activeFilter !== "HOTELS" && !String(seg.day || "").startsWith(this.activeFilter)) return;
+        const [x, y] = this.projectPt(seg.mid_coords[0], seg.mid_coords[1]);
+        if (x < -50 || x > w + 50 || y < -20 || y > h + 20 || (this.selectedSegmentId !== seg.id && placed.some(b => Math.abs(b[0] - x) < 68 && Math.abs(b[1] - y) < 20))) return;
+        placed.push([x, y]);
+        const txt = `${String(seg.road_name || "路段").split(" ")[0].split("/")[0]} · ${seg.distance_km}km`, pw = Math.max(64, txt.length * 7.5 + 12), isSel = this.selectedSegmentId === seg.id;
+        this.hitTargets.push({ l: x - pw / 2 - 4, r: x + pw / 2 + 4, t: y - 13, b: y + 13, prio: 1, act: () => { this.selectedSegmentId = isSel ? null : seg.id; this.render(); } });
+        overlay += `<div class="s-dist-pill ${isSel ? "selected" : ""}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;">${esc(txt)}</div>`;
+      });
+    }
+    if (showCong && isDetail) (p.congestionPoints || []).forEach(cp => {
+      if (!cp || !isValidCoord(cp.coords) || !this._branchOk(cp)) return;
+      const [x, y] = this.projectPt(cp.coords[0], cp.coords[1]);
+      if (x >= -50 && x <= w + 50 && y >= -20 && y <= h + 20) {
+        this.hitTargets.push({ l: x - 44, r: x + 44, t: y - 24, b: y + 4, prio: 2, act: () => this.focusCoords(cp.coords, 280) });
+        overlay += `<div class="s-cong-pin" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;">🚨 ${esc(String(cp.name || "").split(/[（(]/)[0].slice(0, 7))}</div>`;
+      }
+    });
+
+    if (showSpots || showStays) {
+      const rects = [], microSet = new Set((p.meta && p.meta.microSpotIds) || []), hasAnyStay = spots.some(s => isSpotHotel(s) || Boolean(s.stay_tag));
+      spots.forEach(spot => {
+        if (!this._isSpotVisible(spot, days)) return;
+        const pureHotel = isSpotHotel(spot), hasStay = pureHotel || Boolean(spot.stay_tag), isSel = String(this.selectedSpotId) === String(spot.id);
+        if ((pureHotel && !showStays) || (!pureHotel && !showSpots && !(showStays && hasStay))) return;
+        const overviewKeep = hasAnyStay ? hasStay : ((spot.priority || 3) <= 2 || spots.length <= 28);
+        if (!isDetail && !overviewKeep && !isSel && (this.activeFilter === "CORE" || this.activeFilter === "ALL")) return;
+        const [x, y] = this.projectPt(+spot.coords[0], +spot.coords[1]); if (x < -80 || x > w + 80 || y < -35 || y > h + 35) return;
+
+        const color = pureHotel ? "#4338ca" : ({ blue_route: "#0284c7", pink_route: "#db2777", green: "#16a34a", yellow: "#d97706", fuel: "#64748b" }[spot.color_tag] || "#0284c7");
+        const boxCls = pureHotel ? "hotel-box" : ({ green: "green-box", yellow: "yellow-box", pink_route: "pink-box" }[spot.color_tag] || "");
+        const baseName = spot.short_name || String(spot.name || "").split(/[（(]/)[0] || "未命名";
+        overlay += `<div class="s-pin-dot ${hasStay ? "stay-dot" : ""} ${isSel ? "selected" : ""}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;background:${color};"></div>`;
+        this.hitTargets.push({ l: x - 15, r: x + 15, t: y - 15, b: y + 15, prio: 3, spot, act: () => this.selectSpot(spot.id) });
+        if (!(isSel || hasStay || !microSet.has(spot.id) || this.activeFilter === spot.day || this.view.scale >= 240)) return;
+
+        const ew = Math.max(58, baseName.length * 12 + (spot.stay_tag && showStays ? 76 : 14)), eh = 21;
+        let chosen = LABEL_SLOTS[0];
+        for (const s of LABEL_SLOTS) {
+          const l = s[2] ? (x + s[0] - ew) : (x + s[0]), t = y + s[1] - eh / 2, rc = { l, r: l + ew, t, b: t + eh };
+          if (!rects.some(o => !(rc.r < o.l || rc.l > o.r || rc.b < o.t || rc.t > o.b))) { chosen = s; rects.push(rc); break; }
+        }
+        const [dx, dy, alignR] = chosen, lx = x + dx, ly = y + dy, fl = alignR ? (lx - ew) : lx, ft = ly - eh / 2;
+        this.hitTargets.push({ l: fl - 3, r: fl + ew + 3, t: ft - 3, b: ft + eh + 3, prio: 4, spot, act: () => this.selectSpot(spot.id) });
+        if (Math.abs(dy) >= 14 || Math.abs(dx) >= 12) leaders += `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="${color}" stroke-width="1.1" stroke-dasharray="2,2" opacity="0.75" />`;
+        overlay += `<div class="s-pin-label ${boxCls} ${isSel ? "selected" : ""}" style="left:${lx.toFixed(1)}px;top:${ly.toFixed(1)}px;transform:${alignR ? "translate(-100%,-50%)" : "translate(0,-50%)"};">${(showStays && spot.stay_tag) ? `<span class="s-stay-badge">${esc(spot.stay_tag)}</span>` : ""}<span>${esc(baseName)}</span></div>`;
+      });
+    }
+    this.elSvg.innerHTML = (defs ? `<defs>${defs}</defs>` : "") + svg + hwySvg + leaders;
+    this.elOverlay.innerHTML = overlay;
+  };
+
+  proto._hitAt = function (px, py) {
+    let best = null;
+    for (let i = this.hitTargets.length - 1; i >= 0; i--) { const h = this.hitTargets[i]; if (px >= h.l && px <= h.r && py >= h.t && py <= h.b && (!best || h.prio >= best.prio)) best = h; }
+    return best;
+  };
+
+  proto._bindEvents = function () {
+    const on = (el, ev, fn, opts) => el && el.addEventListener(ev, fn, opts);
+    Object.values(this.chk).forEach(inp => on(inp, "change", () => this.render()));
+    on(document.getElementById("btnZoomIn"), "click", () => this.zoomBy(1.4));
+    on(document.getElementById("btnZoomOut"), "click", () => this.zoomBy(1 / 1.4));
+    on(document.getElementById("btnFitAll"), "click", () => this.fitAll());
+    on(document.getElementById("btnFitCore"), "click", () => this.fitCore());
+    on(document.getElementById("btnSaveCoreView"), "click", () => this.saveCoreView());
+    on(this.elBtnCancelPick, "click", () => this.cancelPickLocation());
+    on(this.elBtnPinDrag, "click", () => { this.pinDragEnabled = !this.pinDragEnabled; this.elBtnPinDrag.classList.toggle("active", this.pinDragEnabled); this.elBtnPinDrag.textContent = this.pinDragEnabled ? "✋ 拖拽微调:开" : "✋ 拖拽微调:关"; });
+
+    let wasCollapsed = false;
+    on(this.elBtnCollapse, "click", () => { wasCollapsed = Boolean(this.elEditorPane && this.elEditorPane.classList.contains("collapsed")); }, true);
+    on(this.elBtnCollapse, "click", () => { if (!this.elEditorPane) return; if (this.elEditorPane.classList.contains("collapsed") === wasCollapsed) this.elEditorPane.classList.toggle("collapsed"); this.elBtnCollapse.textContent = this.elEditorPane.classList.contains("collapsed") ? "▶ 展开编辑" : "◀ 收起编辑"; setTimeout(() => this.render(), 220); });
+    on(this.elBtnExpand, "click", () => { if (this.elEditorPane) this.elEditorPane.classList.remove("collapsed"); if (this.elBtnCollapse) this.elBtnCollapse.textContent = "◀ 收起编辑"; setTimeout(() => this.render(), 220); });
+    on(this.elDayPills, "click", e => {
+      const dayBtn = e.target.closest("[data-day-filter]"), brBtn = e.target.closest("[data-branch-mode]");
+      if (dayBtn) this.setFilter(dayBtn.getAttribute("data-day-filter")); else if (brBtn) this.setBranchMode(brBtn.getAttribute("data-branch-mode"));
+    });
+    on(this.elInspector, "click", e => {
+      const btn = e.target.closest("[data-ins-act]"); if (!btn || !this.selectedSpotId) return;
+      const act = btn.getAttribute("data-ins-act"), spot = (this.project && this.project.spots || []).find(s => String(s.id) === String(this.selectedSpotId));
+      if (act === "close") { this.selectedSpotId = null; this._closeInspector(); this.render(); }
+      else if (act === "zoom" && spot) this.focusCoords(spot.coords, Math.max(520, this.view.scale * 1.65));
+      else if (act === "edit" && spot) { if (this.elEditorPane) this.elEditorPane.classList.remove("collapsed"); const fn = this.options.onEditSpot || this.options.onSelectSpot; if (typeof fn === "function") fn(spot.id, spot); }
+      else if (act === "delete" && spot) {
+        if (typeof this.options.onDeleteSpot === "function") return this.options.onDeleteSpot(spot.id, spot);
+        if (!this.project) return;
+        this.project.spots = (this.project.spots || []).filter(s => String(s.id) !== String(spot.id));
+        (this.project.days || []).forEach(d => { if (Array.isArray(d.spot_ids)) d.spot_ids = d.spot_ids.filter(id => String(id) !== String(spot.id)); });
+        this.selectedSpotId = null; this._closeInspector(); this._syncDerivedGeo(); this.render();
+        if (typeof this.options.onProjectChange === "function") this.options.onProjectChange(this.project, "delete_spot");
+      }
+    });
+
+    let dragMode = null, startX = 0, startY = 0, moved = false, startLng = 0, startLat = 0, dragSpot = null;
+    const revGeo = (lng, lat) => (root.GeoRoutingEngine && root.GeoRoutingEngine.reverseGeocodeOffline) ? root.GeoRoutingEngine.reverseGeocodeOffline(lng, lat) : {};
+    on(this.elTouch, "mousedown", e => {
+      if (e.button !== 0 || !this.elStage) return;
+      const r = this.elStage.getBoundingClientRect(), hit = !this.pickState && this.pinDragEnabled ? this._hitAt(e.clientX - r.left, e.clientY - r.top) : null;
+      startX = e.clientX; startY = e.clientY; moved = false;
+      if (hit && hit.spot) { dragMode = "pin"; dragSpot = hit.spot; this.elStage.classList.add("dragging-pin"); } else { dragMode = "pan"; startLng = this.view.centerLng; startLat = this.view.centerLat; }
+    });
+    on(window, "mousemove", e => {
+      if (!this.elStage) return;
+      const r = this.elStage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+      if (px >= 0 && px <= r.width && py >= 0 && py <= r.height) {
+        this._updateStatusLabels(this.unprojectPt(px, py));
+        if (!dragMode && !this.pickState && this.elTouch) { const hit = this._hitAt(px, py); this.elTouch.style.cursor = hit ? (hit.spot && this.pinDragEnabled ? "grab" : "pointer") : ""; }
+      }
+      if (!dragMode) return;
+      const dx = e.clientX - startX, dy = e.clientY - startY; if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+      if (dragMode === "pan" && moved) { this.view.centerLng = startLng - dx / (this.cosLat * this.view.scale); this.view.centerLat = startLat + dy / this.view.scale; this._applyLiveTransform(); }
+      else if (dragMode === "pin" && dragSpot && moved) {
+        const [lng, lat] = this.unprojectPt(px, py); dragSpot.coords = [+lng.toFixed(6), +lat.toFixed(6)];
+        if (!this.rafPending) { this.rafPending = true; requestAnimationFrame(() => { this.rafPending = false; this.render(); if (this.selectedSpotId === dragSpot.id) this._renderInspector(); }); }
+      }
+    });
+    on(window, "mouseup", e => {
+      if (!dragMode || !this.elStage) return;
+      const mode = dragMode, spot = dragSpot; dragMode = dragSpot = null; this.elStage.classList.remove("dragging-pin");
+      const r = this.elStage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+      if (mode === "pin" && spot) {
+        if (!moved) return this.selectSpot(spot.id);
+        const [lng, lat] = this.unprojectPt(px, py); spot.coords = [+lng.toFixed(6), +lat.toFixed(6)];
+        const rev = revGeo(spot.coords[0], spot.coords[1]);
+        if (rev.province) spot.province = rev.province; if (rev.city) spot.city = rev.city; if (rev.district) spot.district = rev.district;
+        this.selectedSpotId = spot.id; this._syncDerivedGeo(); this._renderInspector(); this.render();
+        if (typeof this.options.onSpotMoved === "function") this.options.onSpotMoved(spot);
+        return;
+      }
+      if (moved) return this.render();
+      if (this.pickState) {
+        const [lng, lat] = this.unprojectPt(px, py), coords = [+lng.toFixed(6), +lat.toFixed(6)], rev = revGeo(coords[0], coords[1]);
+        const cb = this.pickState.callback; this.cancelPickLocation();
+        if (typeof cb === "function") cb({ coords, province: rev.province || "", city: rev.city || "", district: rev.district || "", label: rev.label || "" });
+        return;
+      }
+      const hit = this._hitAt(px, py); if (hit && hit.act) hit.act();
+    });
+    on(this.elTouch, "wheel", e => { e.preventDefault(); const r = this.elStage.getBoundingClientRect(); this.zoomBy(e.deltaY < 0 ? 1.22 : 1 / 1.22, e.clientX - r.left, e.clientY - r.top, true); }, { passive: false });
+    on(window, "keydown", e => { if (e.key === "Escape" && this.pickState) this.cancelPickLocation(); });
+    if (typeof ResizeObserver !== "undefined" && this.elStage) { this._ro = new ResizeObserver(() => this.render()); this._ro.observe(this.elStage); }
+    else on(window, "resize", () => this.render());
+  };
+
+  if (root) root.StudioMapController = StudioMapController;
+  if (typeof module !== "undefined" && module.exports) module.exports = StudioMapController;
+})(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));
