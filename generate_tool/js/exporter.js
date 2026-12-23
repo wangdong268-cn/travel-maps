@@ -169,9 +169,12 @@
   function renderStaticPanelHtml(tab, project) {
     const type = tab.type;
     if (type === "daily") {
-      return `<div class="legend-bar"><span class="legend-item"><i class="dot-swatch" style="background:#0284c7"></i>主线必去</span>` +
-        `<span class="legend-item"><span style="background:#dcfce7;border:1px solid #16a34a;color:#065f46;padding:0 4px;border-radius:3px;font-size:10px;">绿底</span>可选景点</span>` +
-        `<span class="legend-item"><span class="stay-pill-inline">🏨已订酒店</span>精确住宿位置</span></div><div class="js-panel-slot" data-panel-type="daily"></div>`;
+      return `<div class="legend-bar">` +
+        `<span class="legend-item">🔵 主线/起止</span>` +
+        `<span class="legend-item"><span style="background:#dcfce7;border:1px solid #16a34a;color:#065f46;padding:0 4px;border-radius:3px;font-size:10px;">🟢 游览景点</span></span>` +
+        `<span class="legend-item"><span style="background:#fef3c7;border:1px solid #d97706;color:#92400e;padding:0 4px;border-radius:3px;font-size:10px;">🟡 美食打卡</span></span>` +
+        `<span class="legend-item"><span class="stay-pill-inline">🏨 已订酒店</span></span>` +
+        `</div><div class="js-panel-slot" data-panel-type="daily"></div>`;
     }
     if (type === "expenses") {
       const ex = project.expenses || {}, cats = Array.isArray(ex.categories) ? ex.categories : [], daily = Array.isArray(ex.daily) ? ex.daily : [];
@@ -284,6 +287,7 @@
   .geo-map-label{font-size:11px;font-weight:700;fill:rgba(100,116,139,.55);letter-spacing:2px;pointer-events:none}
   .prov-code-badge{position:absolute;transform:translate(-50%,-50%);font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:3.5px;background:rgba(254,243,199,.92);border:1px solid #d97706;color:#92400e;white-space:nowrap;z-index:5}
   .hwy-curve-text{font-size:9.5px;font-weight:700;fill:#475569;stroke:#ffffff;stroke-width:2.6px;paint-order:stroke;letter-spacing:.8px;pointer-events:none}
+  .route-hwy-label{position:absolute;transform:translate(-50%,-50%);font-size:10px;font-weight:800;color:#0369a1;text-shadow:0 0 3px #fff,0 0 3px #fff,0 1px 2px #fff;letter-spacing:.3px;white-space:nowrap;z-index:6;pointer-events:none}
   .dist-map-pill{position:absolute;transform:translate(-50%,-50%);background:rgba(255,255,255,.94);border:1px solid #94a3b8;color:#1e293b;font-size:10px;font-weight:700;padding:1.5px 5px;border-radius:10px;white-space:nowrap;z-index:7;box-shadow:0 1px 3px rgba(0,0,0,.08)}
   .route-trans-pill{position:absolute;transform:translate(-50%,-50%);background:rgba(255,255,255,.96);border:1.5px solid #ea580c;color:#c2410c;font-size:10.5px;font-weight:800;padding:1.5px 7px;border-radius:999px;white-space:nowrap;z-index:13;box-shadow:0 2px 6px rgba(15,23,42,.12)}
   .route-trans-pill.is-flight{background:rgba(245,243,255,.97)}
@@ -377,8 +381,8 @@
     <label><input type="checkbox" id="chkSpots" checked onchange="renderMap()" />📍景点</label>
     <label><input type="checkbox" id="chkStays" checked onchange="renderMap()" />🏨住宿</label>
     <label><input type="checkbox" id="chkCounties" checked onchange="renderMap()" />🏘️区县名</label>
-    <label><input type="checkbox" id="chkRoads" checked onchange="renderMap()" />🛣️路网</label>
-    <label><input type="checkbox" id="chkDist" checked onchange="renderMap()" />📏里程</label>
+    <label><input type="checkbox" id="chkRoads" onchange="renderMap()" />🛣️路网</label>
+    <label><input type="checkbox" id="chkDist" onchange="renderMap()" />📏里程</label>
     <label><input type="checkbox" id="chkCong" checked onchange="renderMap()" />🚨堵点</label>
     <select class="city-select" onchange="focusRegion(this.value)">${regionOpts.join("")}</select>
   </div>
@@ -445,6 +449,11 @@ const HAS_ANY_STAY = SPOTS.some(s => s.is_hotel || s.color_tag === "hotel" || s.
 ${gateJs}
 const esc = v => v == null ? "" : String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const nl2br = v => esc(v).replace(/\\r?\\n/g, "<br/>");
+const normCity = s => String(s || "").trim().replace(/(?:壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区|自治州|地区|盟|府|省|州|邦|市)$/, "");
+const CITY_PASTEL_NORM = {};
+Object.keys(CITY_PASTEL || {}).forEach(k => { const nk = normCity(k); if (nk && !CITY_PASTEL_NORM[nk]) CITY_PASTEL_NORM[nk] = CITY_PASTEL[k]; });
+const cityStyle = n => n ? (CITY_PASTEL[n] || CITY_PASTEL_NORM[normCity(n)] || null) : null;
+const inPastelCounty = pr => Boolean(pr && (cityStyle(pr.city) || cityStyle(pr.name) || ((!pr.city || /^(?:北京|天津|上海|重庆|海南|香港|澳门|新加坡|台湾)/.test(pr.province || "")) && cityStyle(pr.province))));
 const branchOk = x => !(x.branch === "ROUTE_A" && branchMode === "ROUTE_B") && !(x.branch === "ROUTE_B" && branchMode === "ROUTE_A");
 const isSpotHotel = s => Boolean(s.is_hotel || s.color_tag === "hotel" || s.category === "stay");
 
@@ -547,6 +556,7 @@ function getSpotColor(s) {
 }
 function getTagClass(s, sfx) {
   if (isSpotHotel(s)) return "hotel-" + sfx;
+  if ((!s.color_tag || s.color_tag === "core") && sfx === "chip") return "blue-chip";
   const m = { green: "green-", yellow: "yellow-", blue_route: "blue-", pink_route: "pink-" }[s.color_tag];
   return m ? m + sfx : "";
 }
@@ -567,20 +577,26 @@ function renderMap() {
   let svgHtml = "", defsHtml = "", hwyTextSvg = "", overlayHtml = "", leaderLinesSvg = "";
   const cities = (GEO_DATA.citiesGeo && GEO_DATA.citiesGeo.features) || [], counties = (GEO_DATA.countiesGeo && GEO_DATA.countiesGeo.features) || [];
 
-  cities.forEach(f => { const n = f.properties && f.properties.name; if (n && !CITY_PASTEL[n] && inBbox(f.properties.bbox)) svgHtml += \`<path d="\${geomToPath(f.geometry)}" fill="#f4f7fb" stroke="#cbd5e1" stroke-width="1.0" />\`; });
-  cities.forEach(f => { const n = f.properties && f.properties.name, st = n && CITY_PASTEL[n]; if (st && inBbox(f.properties.bbox)) svgHtml += \`<path d="\${geomToPath(f.geometry)}" fill="\${esc(st.fill)}" fill-opacity="0.82" stroke="\${esc(st.stroke)}" stroke-width="1.5" />\`; });
-  if (showCounties && view.scale >= 85) counties.forEach(f => { if (inBbox(f.properties && f.properties.bbox)) svgHtml += \`<path d="\${geomToPath(f.geometry)}" fill="none" stroke="rgba(100,116,139,0.26)" stroke-width="0.75" />\`; });
+  cities.forEach(f => { const n = f.properties && f.properties.name; if (f.geometry && n && !cityStyle(n) && inBbox(f.properties.bbox)) svgHtml += \`<path d="\${geomToPath(f.geometry)}" fill="#f4f7fb" stroke="#cbd5e1" stroke-width="1.0" />\`; });
+  cities.forEach(f => { const n = f.properties && f.properties.name, st = n && cityStyle(n); if (f.geometry && st && inBbox(f.properties.bbox)) svgHtml += \`<path d="\${geomToPath(f.geometry)}" fill="\${esc(st.fill)}" fill-opacity="0.82" stroke="\${esc(st.stroke)}" stroke-width="1.5" />\`; });
+  if (showCounties && view.scale >= 85) counties.forEach(f => {
+    const pr = f.properties;
+    if (f.geometry && inBbox(pr && pr.bbox) && (inPastelCounty(pr) || view.scale >= 280)) {
+      const d = geomToPath(f.geometry);
+      if (d) svgHtml += \`<path d="\${d}" fill="none" stroke="rgba(100,116,139,0.26)" stroke-width="0.75" />\`;
+    }
+  });
   (ROUTES_DATA.scenicParks || []).forEach(sp => { if (inBbox(sp.bbox)) svgHtml += \`<path d="\${ringToPath(sp.ring)}" fill="#b6ecc8" fill-opacity="0.58" stroke="#86efac" stroke-width="0.6" />\`; });
   (WATER_LINES || []).forEach(rv => { const p = coordsToSvgPath(rv.coords); if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#93c5fd" stroke-width="\${Number(rv.width) || 1.8}" stroke-linecap="round" stroke-linejoin="round" opacity="0.65" />\`; });
   (WATER_POLYGONS || []).forEach(wp => { if (inBbox(wp.bbox)) svgHtml += \`<path d="\${ringToPath(wp.ring)}" fill="#bfdbfe" fill-opacity="0.55" stroke="#60a5fa" stroke-width="0.8" />\`; });
   (ROUTES_DATA.geoLabels || []).forEach(g => { if (!g.coords) return; const [x, y] = project(g.coords[0], g.coords[1]); if (x > -100 && x < w + 100 && y > -30 && y < h + 30) svgHtml += \`<text class="geo-map-label" x="\${x.toFixed(1)}" y="\${y.toFixed(1)}" text-anchor="middle" transform="rotate(\${Number(g.rotate) || 0} \${x.toFixed(1)} \${y.toFixed(1)})">\${esc(g.text)}</text>\`; });
 
-  if (showRoads && view.scale >= 140) {
+  if (showRoads && view.scale >= 100) {
     if (!isDetailZoom) {
       (ROUTES_DATA.roadNetwork || []).forEach(rn => {
         if (rn.type !== "hwy" || !inBbox(rn.bbox)) return;
         const p = coordsToSvgPath(rn.path);
-        if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#dfd2bc" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />\`;
+        if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#d4a359" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.58" /><path d="\${p}" fill="none" stroke="#fde68a" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" opacity="0.76" />\`;
       });
     } else {
       (ROUTES_DATA.railways || []).forEach(rw => { if (inBbox(rw.bbox)) { const p = coordsToSvgPath(rw.coords); if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#b4bec8" stroke-width="1.4" stroke-linecap="round" opacity="0.55" /><path d="\${p}" fill="none" stroke="#fff" stroke-width="0.95" stroke-dasharray="6,6" stroke-linecap="round" opacity="0.78" />\`; } });
@@ -630,6 +646,31 @@ function renderMap() {
         }
       }
     });
+    if (!showDist && view.scale >= 120) {
+      const hwyLblPlaced = [], seenHwyLbl = new Set();
+      const effDay = selectedRouteId ? ((ROUTES_DATA.dailyRoutes.find(r => r.id === selectedRouteId) || {}).day || activeDayFilter) : activeDayFilter;
+      const candSegs = (ROUTES_DATA.segmentsOver20km || []).filter(seg => {
+        if (!seg || !(Number(seg.distance_km) > 45) || !branchOk(seg)) return false;
+        if (effDay !== "CORE" && effDay !== "ALL" && effDay !== "HOTELS" && !String(seg.day || "").startsWith(effDay)) return false;
+        const dr = ROUTES_DATA.dailyRoutes.find(r => r.day === seg.day && isRouteVisible(r));
+        if (dr && (dr.transport_mode === "flight" || dr.transport_mode === "train" || dr.dash)) return false;
+        return /^[GS]\\d/i.test(String(seg.road_name || "").trim());
+      }).slice().sort((a, b) => (Number(b.distance_km) || 0) - (Number(a.distance_km) || 0));
+      for (let i = 0; i < candSegs.length && hwyLblPlaced.length < 3; i++) {
+        const seg = candSegs[i];
+        const mid = (Array.isArray(seg.mid_coords) && seg.mid_coords.length >= 2) ? seg.mid_coords : polylineMidCoord([seg.path]);
+        if (!Array.isArray(mid) || mid.length < 2) continue;
+        const rawFirst = String(seg.road_name || "").split(/\\s*(?:→|->|\\/|\\,|，)\\s*/)[0].trim();
+        if (!/^[GS]\\d/i.test(rawFirst)) continue;
+        const lbl = rawFirst.replace(/^([GS]\\d{1,4})(?=[\\u4e00-\\u9fa5])/, "$1 ");
+        if (seenHwyLbl.has(lbl)) continue;
+        const [x, y] = project(mid[0], mid[1]);
+        if (x < 24 || x > w - 24 || y < 16 || y > h - 16) continue;
+        if (hwyLblPlaced.some(b => Math.abs(b[0] - x) < 95 && Math.abs(b[1] - y) < 26)) continue;
+        hwyLblPlaced.push([x, y]); seenHwyLbl.add(lbl);
+        overlayHtml += \`<div class="route-hwy-label" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(lbl)}</div>\`;
+      }
+    }
   }
   if (selectedSegmentId) {
     const seg = (ROUTES_DATA.segmentsOver20km || []).find(s => s.id === selectedSegmentId);
@@ -638,7 +679,7 @@ function renderMap() {
   }
 
   cities.forEach(f => {
-    const c = f.properties && f.properties.center, n = f.properties && f.properties.name, tgt = Boolean(n && CITY_PASTEL[n]);
+    const c = f.properties && f.properties.center, n = f.properties && f.properties.name, tgt = Boolean(n && cityStyle(n));
     if (!c || !n || (!tgt && view.scale < 80)) return;
     const [x, y] = project(c[0], c[1]);
     if (x >= -40 && x <= w + 40 && y >= -20 && y <= h + 20) overlayHtml += \`<div class="city-map-label \${tgt ? "" : "corridor"}" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(n)}</div>\`;
@@ -646,8 +687,8 @@ function renderMap() {
   if (showCounties && isDetailZoom) {
     const placed = [];
     counties.forEach(f => {
-      const c = f.properties && f.properties.center, n = f.properties && f.properties.name;
-      if (!c || !n) return;
+      const pr = f.properties, c = pr && pr.center, n = pr && pr.name;
+      if (!c || !n || !inBbox(pr.bbox) || !(inPastelCounty(pr) || view.scale >= 280)) return;
       const [x, y] = project(c[0], c[1]);
       if (x < -40 || x > w + 40 || y < -20 || y > h + 20 || (view.scale < 260 && placed.some(b => Math.abs(b[0] - x) < 46 && Math.abs(b[1] - y) < 15))) return;
       placed.push([x, y]); overlayHtml += \`<div class="county-map-label" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(n)}</div>\`;
@@ -668,10 +709,10 @@ function renderMap() {
       placed.push([x, y]); overlayHtml += \`<div class="prov-code-badge" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(rn.code || rn.name)}</div>\`;
     });
   }
-  if (showDist && (isDetailZoom || selectedSegmentId)) {
+  if ((showDist && isDetailZoom) || selectedSegmentId) {
     const placed = [];
     (ROUTES_DATA.segmentsOver20km || []).forEach(seg => {
-      if ((!isDetailZoom && selectedSegmentId !== seg.id) || !branchOk(seg)) return;
+      if (((!showDist || !isDetailZoom) && selectedSegmentId !== seg.id) || !branchOk(seg)) return;
       const effDay = selectedRouteId ? ((ROUTES_DATA.dailyRoutes.find(r => r.id === selectedRouteId) || {}).day || activeDayFilter) : activeDayFilter;
       if (effDay !== "CORE" && effDay !== "ALL" && effDay !== "HOTELS" && !String(seg.day || "").startsWith(effDay)) return;
       if (!Array.isArray(seg.mid_coords) || seg.mid_coords.length < 2) return;
@@ -698,7 +739,8 @@ function renderMap() {
       if (!isSpotVisible(spot)) return;
       const pureHotel = isSpotHotel(spot), hasStay = pureHotel || Boolean(spot.stay_tag), isSel = selectedSpotId === spot.id;
       if ((pureHotel && !showStays) || (!pureHotel && !showSpots && !(showStays && hasStay))) return;
-      const overviewKeep = HAS_ANY_STAY ? hasStay : ((spot.priority || 3) <= 2 || SPOTS.length <= 24);
+      const isAnchorHub = spot.category === "city" || spot.price_badge === "出发" || spot.price_badge === "返程";
+      const overviewKeep = HAS_ANY_STAY ? (hasStay || isAnchorHub) : ((spot.priority || 3) <= 2 || SPOTS.length <= 24);
       if (!isDetailZoom && !overviewKeep && !isSel && (activeDayFilter === "CORE" || activeDayFilter === "ALL")) return;
       if (!Array.isArray(spot.coords) || spot.coords.length < 2) return;
       const [x, y] = project(spot.coords[0], spot.coords[1]);
@@ -858,8 +900,8 @@ function selectSpot(spotId) {
 
   const isHotel = isSpotHotel(spot);
   let badges = \`<span class="d-badge" style="background:#e0f2fe;color:#0369a1">\${esc(spot.day_label || spot.day)}</span>\`;
-  if (spot.color_tag === "green") badges += \`<span class="d-badge" style="background:#dcfce7;color:#065f46;border:1px solid #16a34a">🟢 可选景点</span>\`;
-  else if (spot.color_tag === "yellow") badges += \`<span class="d-badge" style="background:#fef3c7;color:#92400e;border:1px solid #d97706">🟡 美食/参考点</span>\`;
+  if (spot.color_tag === "green") badges += \`<span class="d-badge" style="background:#dcfce7;color:#065f46;border:1px solid #16a34a">🟢 游览景点</span>\`;
+  else if (spot.color_tag === "yellow") badges += \`<span class="d-badge" style="background:#fef3c7;color:#92400e;border:1px solid #d97706">🟡 美食打卡</span>\`;
   if (spot.stay_tag) badges += \`<span class="d-badge" style="background:#4338ca;color:#fff">\${esc(spot.stay_tag)}</span>\`;
   else if (isHotel) badges += \`<span class="d-badge" style="background:#4338ca;color:#fff">🏨 已订住宿</span>\`;
   if (spot.price_badge) badges += \`<span class="d-badge" style="background:#f1f5f9;color:#334155">\${esc(spot.price_badge)}</span>\`;

@@ -339,9 +339,16 @@
   }
 
   function ensureFeatureMeta(feat) {
-    if (!feat || !feat.geometry) return null;
+    if (!feat) return null;
     const props = feat.properties || (feat.properties = {});
     if (Array.isArray(props.bbox) && props.bbox.length === 4 && Array.isArray(props.center)) return props;
+    if (!feat.geometry) {
+      const c = validCoord(props.center);
+      if (!c) return null;
+      if (!props.bbox) props.bbox = [c[0], c[1], c[0], c[1]];
+      props.center = c;
+      return props;
+    }
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     const geom = feat.geometry;
     const polys = geom.type === "Polygon" ? [geom.coordinates] : (geom.type === "MultiPolygon" ? geom.coordinates : []);
@@ -822,7 +829,7 @@
       for (let i = 1; i < path.length; i++) {
         const isEnd = i === path.length - 1;
         const stepDeg = Math.abs(path[i][0] - path[prevIdx][0]) + Math.abs(path[i][1] - path[prevIdx][1]);
-        if (!isEnd && stepDeg < 0.08) continue;
+        if (!isEnd && stepDeg < 0.025) continue;
         const v = getOrCreateNode(path[i]);
         if (u !== v) {
           const sub = path.slice(prevIdx, i + 1);
@@ -835,21 +842,58 @@
       }
     }
 
+    // Weld close highway interchanges (<= 8.5 km) whose ramps are slightly offset
+    const LINK_CELL = 0.085;
+    const linkGrid = new Map();
+    for (let i = 0; i < nodes.length; i++) {
+      const k = Math.round(nodes[i][0] / LINK_CELL) + "," + Math.round(nodes[i][1] / LINK_CELL);
+      if (!linkGrid.has(k)) linkGrid.set(k, []);
+      linkGrid.get(k).push(i);
+    }
+    for (let u = 0; u < nodes.length; u++) {
+      const gx = Math.round(nodes[u][0] / LINK_CELL), gy = Math.round(nodes[u][1] / LINK_CELL);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const b = linkGrid.get((gx + dx) + "," + (gy + dy));
+          if (!b) continue;
+          for (let k = 0; k < b.length; k++) {
+            const v = b[k];
+            if (v <= u) continue;
+            const dKm = haversineKm(nodes[u], nodes[v]);
+            if (dKm <= 8.5 && !adj[u].some(e => e.to === v)) {
+              const pts = [nodes[u], nodes[v]];
+              adj[u].push({ to: v, km: dKm, cost: dKm * 1.18, label: "", pts });
+              adj[v].push({ to: u, km: dKm, cost: dKm * 1.18, label: "", pts: [nodes[v], nodes[u]] });
+            }
+          }
+        }
+      }
+    }
+
     cachedRoadRef = roads;
     cachedGraph = { nodes, adj };
     return cachedGraph;
   }
 
-  function findNearestGraphNode(graph, coord, maxDeg) {
-    let bestId = -1, bestKm = Infinity;
+  function findCandidateGraphNodes(graph, coord, maxDeg, maxCount) {
+    const hits = [];
     const maxLat = maxDeg, maxLng = maxDeg / Math.max(0.35, Math.cos((coord[1] * PI) / 180));
     for (let i = 0; i < graph.nodes.length; i++) {
       const n = graph.nodes[i];
       if (Math.abs(n[1] - coord[1]) > maxLat || Math.abs(n[0] - coord[0]) > maxLng) continue;
-      const d = haversineKm(coord, n);
-      if (d < bestKm) { bestKm = d; bestId = i; }
+      hits.push({ id: i, km: haversineKm(coord, n) });
     }
-    return bestId >= 0 ? { id: bestId, km: bestKm } : null;
+    if (!hits.length) return [];
+    hits.sort((a, b) => a.km - b.km);
+    const minKm = hits[0].km;
+    const out = [hits[0]];
+    for (let i = 1; i < hits.length && out.length < maxCount; i++) {
+      if (hits[i].km > minKm + 32) break;
+      if (out.every(o => haversineKm(graph.nodes[o.id], graph.nodes[hits[i].id]) >= 7)) {
+        out.push(hits[i]);
+      }
+    }
+    return out;
   }
 
   function buildCurvedPath(c1, c2, numPts, bendFactor, roadLike) {
@@ -908,24 +952,46 @@
     if (dKm >= 16) {
       const graph = getHighwayGraph();
       if (graph) {
-        const sSnap = findNearestGraphNode(graph, c1, 0.35);
-        const eSnap = findNearestGraphNode(graph, c2, 0.35);
-        if (sSnap && eSnap && sSnap.id !== eSnap.id) {
+        const snapDeg = dKm >= 60 ? 0.45 : 0.35;
+        const sCands = findCandidateGraphNodes(graph, c1, snapDeg, 8);
+        const eCands = findCandidateGraphNodes(graph, c2, snapDeg, 8);
+        if (sCands.length && eCands.length && !(sCands.length === 1 && eCands.length === 1 && sCands[0].id === eCands[0].id)) {
           const N = graph.nodes.length;
           const gScore = new Float64Array(N).fill(Infinity);
           const prevNode = new Int32Array(N).fill(-1);
           const prevEdge = new Int32Array(N).fill(-1);
+          const startNodeOf = new Int32Array(N).fill(-1);
           const closed = new Uint8Array(N);
-          gScore[sSnap.id] = 0;
+          const endMap = new Map();
+          eCands.forEach(ec => endMap.set(ec.id, ec.km));
 
-          // Binary min-heap for fast A*
-          const heapNodes = [sSnap.id];
-          const heapF = [haversineKm(graph.nodes[sSnap.id], graph.nodes[eSnap.id]) * 0.92];
+          // Binary min-heap for fast multi-entry A*
+          const heapNodes = [];
+          const heapF = [];
+          const pushHeap = (nid, fVal) => {
+            let idx = heapNodes.length;
+            heapNodes.push(nid);
+            heapF.push(fVal);
+            while (idx > 0) {
+              const p = (idx - 1) >> 1;
+              if (heapF[p] <= heapF[idx]) break;
+              [heapNodes[p], heapNodes[idx]] = [heapNodes[idx], heapNodes[p]];
+              [heapF[p], heapF[idx]] = [heapF[idx], heapF[p]];
+              idx = p;
+            }
+          };
+
+          sCands.forEach(sc => {
+            gScore[sc.id] = sc.km * 1.22;
+            startNodeOf[sc.id] = sc.id;
+            pushHeap(sc.id, gScore[sc.id] + haversineKm(graph.nodes[sc.id], c2) * 0.9);
+          });
+
           const maxCost = Math.max(dKm * 2.1, dKm + 45);
-          let reached = false;
+          let bestGoal = -1, bestTotalCost = Infinity;
 
           while (heapNodes.length > 0) {
-            const u = heapNodes[0];
+            const u = heapNodes[0], uF = heapF[0];
             const lastN = heapNodes.pop(), lastF = heapF.pop();
             if (heapNodes.length > 0) {
               heapNodes[0] = lastN; heapF[0] = lastF;
@@ -942,8 +1008,12 @@
               }
             }
             if (closed[u]) continue;
-            if (u === eSnap.id) { reached = true; break; }
+            if (uF >= bestTotalCost) break;
             closed[u] = 1;
+            if (endMap.has(u) && u !== startNodeOf[u]) {
+              const tot = gScore[u] + endMap.get(u) * 1.22;
+              if (tot < bestTotalCost) { bestTotalCost = tot; bestGoal = u; }
+            }
             if (gScore[u] > maxCost) continue;
 
             const edges = graph.adj[u];
@@ -955,35 +1025,29 @@
                 gScore[ed.to] = candG;
                 prevNode[ed.to] = u;
                 prevEdge[ed.to] = k;
-                const f = candG + haversineKm(graph.nodes[ed.to], graph.nodes[eSnap.id]) * 0.92;
-                let idx = heapNodes.length;
-                heapNodes.push(ed.to);
-                heapF.push(f);
-                while (idx > 0) {
-                  const p = (idx - 1) >> 1;
-                  if (heapF[p] <= heapF[idx]) break;
-                  [heapNodes[p], heapNodes[idx]] = [heapNodes[idx], heapNodes[p]];
-                  [heapF[p], heapF[idx]] = [heapF[idx], heapF[p]];
-                  idx = p;
-                }
+                startNodeOf[ed.to] = startNodeOf[u];
+                pushHeap(ed.to, candG + haversineKm(graph.nodes[ed.to], c2) * 0.9);
               }
             }
           }
 
-          if (reached) {
+          if (bestGoal >= 0) {
+            const sId = startNodeOf[bestGoal];
+            const sKm = haversineKm(c1, graph.nodes[sId]);
+            const eKm = endMap.get(bestGoal) || haversineKm(graph.nodes[bestGoal], c2);
             const edgeSeq = [];
-            let cur = eSnap.id;
-            while (cur !== sSnap.id && prevNode[cur] !== -1) {
+            let cur = bestGoal;
+            while (cur !== sId && prevNode[cur] !== -1) {
               const p = prevNode[cur];
               edgeSeq.push(graph.adj[p][prevEdge[cur]]);
               cur = p;
             }
             edgeSeq.reverse();
             const graphKm = edgeSeq.reduce((acc, e) => acc + e.km, 0);
-            const totalEstKm = sSnap.km * 1.2 + graphKm + eSnap.km * 1.2;
+            const totalEstKm = sKm * 1.2 + graphKm + eKm * 1.2;
             if (totalEstKm <= Math.max(dKm * 1.85, dKm + 38)) {
               const pts = [];
-              if (sSnap.km > 0.4) pts.push(...buildCurvedPath(c1, graph.nodes[sSnap.id], 5, 0.04, true));
+              if (sKm > 0.4) pts.push(...buildCurvedPath(c1, graph.nodes[sId], 5, 0.04, true));
               else pts.push(c1);
               const roadNames = [];
               for (let i = 0; i < edgeSeq.length; i++) {
@@ -991,8 +1055,8 @@
                 if (ed.label && !roadNames.includes(ed.label)) roadNames.push(ed.label);
                 for (let j = (i === 0 ? 0 : 1); j < ed.pts.length; j++) pts.push(ed.pts[j]);
               }
-              if (eSnap.km > 0.4) {
-                const tail = buildCurvedPath(graph.nodes[eSnap.id], c2, 5, 0.04, true);
+              if (eKm > 0.4) {
+                const tail = buildCurvedPath(graph.nodes[bestGoal], c2, 5, 0.04, true);
                 for (let j = 1; j < tail.length; j++) pts.push(tail[j]);
               } else {
                 pts.push(c2);
@@ -1251,6 +1315,85 @@
     return Number.isFinite(minX) ? [minX, minY, maxX, maxY] : null;
   }
 
+  function normCityKey(s) {
+    return String(s || "").trim().replace(/(?:壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区|自治州|地区|盟|府|省|州|邦|市)$/, "");
+  }
+
+  function detectCorridorCities(days, citiesFeatures) {
+    const feats = Array.isArray(citiesFeatures)
+      ? citiesFeatures
+      : ((root.BUILTIN_CITIES_GEO && Array.isArray(root.BUILTIN_CITIES_GEO.features)) ? root.BUILTIN_CITIES_GEO.features : []);
+    if (!feats.length || !Array.isArray(days) || !days.length) return [];
+
+    const landPolys = [];
+    let totalKm = 0;
+    for (let d = 0; d < days.length; d++) {
+      const day = days[d];
+      if (!day || day.transport_mode === "flight" || day.transport_mode === "train") continue;
+      if (Array.isArray(day.dash) ? day.dash.length > 0 : Boolean(day.dash)) continue;
+      const paths = Array.isArray(day.paths) ? day.paths : [];
+      for (let p = 0; p < paths.length; p++) {
+        const poly = paths[p];
+        if (!Array.isArray(poly) || poly.length < 2) continue;
+        let polyKm = 0;
+        for (let i = 1; i < poly.length; i++) {
+          const a = poly[i - 1], b = poly[i];
+          if (!a || !b || !Number.isFinite(+a[0]) || !Number.isFinite(+a[1]) || !Number.isFinite(+b[0]) || !Number.isFinite(+b[1])) continue;
+          const cosLat = Math.cos(((+a[1] + +b[1]) * 0.5 * PI) / 180);
+          polyKm += Math.hypot((+b[0] - +a[0]) * cosLat, +b[1] - +a[1]) * 111.32;
+        }
+        if (polyKm > 0.5) {
+          landPolys.push(poly);
+          totalKm += polyKm;
+        }
+      }
+    }
+    if (totalKm <= 0) return [];
+
+    const stepKm = Math.max(12, totalKm / 48);
+    const samples = [];
+    for (let p = 0; p < landPolys.length && samples.length < 56; p++) {
+      const poly = landPolys[p];
+      let nextTarget = 0, acc = 0;
+      for (let i = 1; i < poly.length && samples.length < 56; i++) {
+        const a = poly[i - 1], b = poly[i];
+        if (!a || !b || !Number.isFinite(+a[0]) || !Number.isFinite(+a[1]) || !Number.isFinite(+b[0]) || !Number.isFinite(+b[1])) continue;
+        const cosLat = Math.cos(((+a[1] + +b[1]) * 0.5 * PI) / 180);
+        const segKm = Math.hypot((+b[0] - +a[0]) * cosLat, +b[1] - +a[1]) * 111.32;
+        while (segKm > 1e-6 && acc + segKm >= nextTarget && samples.length < 56) {
+          const t = Math.max(0, Math.min(1, (nextTarget - acc) / segKm));
+          samples.push([+a[0] + (+b[0] - +a[0]) * t, +a[1] + (+b[1] - +a[1]) * t]);
+          nextTarget += stepKm;
+        }
+        acc += segKm;
+      }
+      const last = poly[poly.length - 1];
+      if (last && Number.isFinite(+last[0]) && Number.isFinite(+last[1]) && samples.length < 58) {
+        samples.push([+last[0], +last[1]]);
+      }
+    }
+
+    const order = [], counts = new Map();
+    for (let s = 0; s < samples.length; s++) {
+      const [lng, lat] = samples[s];
+      for (let f = 0; f < feats.length; f++) {
+        const feat = feats[f];
+        const props = ensureFeatureMeta(feat);
+        if (!props || !props.name || !props.bbox || !feat.geometry) continue;
+        const bb = props.bbox;
+        if (lng < bb[0] || lng > bb[2] || lat < bb[1] || lat > bb[3]) continue;
+        if (pointInGeometry(lng, lat, feat.geometry)) {
+          const nm = String(props.name);
+          if (!counts.has(nm)) { counts.set(nm, 0); order.push(nm); }
+          counts.set(nm, counts.get(nm) + 1);
+          break;
+        }
+      }
+    }
+    const minHits = totalKm >= 65 ? 2 : 1;
+    return order.filter(nm => (counts.get(nm) || 0) >= minHits);
+  }
+
   function sliceGeoDataForProject(project) {
     const proj = project || {};
     const spots = (Array.isArray(proj.spots) ? proj.spots : []).filter(s => validCoord(s.coords));
@@ -1335,16 +1478,64 @@
     }
 
     const citiesGeo = filterFeatures(root.BUILTIN_CITIES_GEO, prevSlice.citiesGeo);
-    const countiesGeo = filterFeatures(root.BUILTIN_COUNTIES_GEO, prevSlice.countiesGeo);
+    const corridorCities = detectCorridorCities(
+      days,
+      (root.BUILTIN_CITIES_GEO && Array.isArray(root.BUILTIN_CITIES_GEO.features) && root.BUILTIN_CITIES_GEO.features.length)
+        ? root.BUILTIN_CITIES_GEO.features
+        : citiesGeo.features
+    );
 
     const cityPastel = Object.assign({}, prevSlice.cityPastel || {}, (proj.meta && proj.meta.cityPastel) || {});
+    const normColorMap = {};
+    Object.keys(cityPastel).forEach(k => {
+      const nk = normCityKey(k);
+      if (nk && !normColorMap[nk]) normColorMap[nk] = cityPastel[k];
+    });
+
+    const visitedCities = [];
+    const pushVisited = cName => {
+      const c = String(cName || "").trim();
+      if (!c) return;
+      const nk = normCityKey(c);
+      if (!visitedCities.some(v => v === c || (nk && normCityKey(v) === nk))) visitedCities.push(c);
+    };
+    citySpotsMap.forEach((_, cName) => pushVisited(cName));
+    corridorCities.forEach(cName => pushVisited(cName));
+
     let pIdx = Object.keys(cityPastel).length;
-    citySpotsMap.forEach((_, cName) => {
+    visitedCities.forEach(cName => {
       if (!cityPastel[cName]) {
-        cityPastel[cName] = PASTEL_PALETTE[pIdx % PASTEL_PALETTE.length];
-        pIdx++;
+        const nk = normCityKey(cName);
+        const col = (nk && normColorMap[nk]) ? normColorMap[nk] : PASTEL_PALETTE[pIdx++ % PASTEL_PALETTE.length];
+        cityPastel[cName] = col;
+        if (nk && !normColorMap[nk]) normColorMap[nk] = col;
       }
     });
+    citiesGeo.features.forEach(feat => {
+      const nm = feat && feat.properties && feat.properties.name;
+      const nk = nm ? normCityKey(nm) : "";
+      if (nm && !cityPastel[nm] && nk && normColorMap[nk]) {
+        cityPastel[nm] = normColorMap[nk];
+      }
+    });
+
+    const pastelNormSet = new Set(Object.keys(cityPastel).map(normCityKey).filter(Boolean));
+    const rawCountiesGeo = filterFeatures(root.BUILTIN_COUNTIES_GEO, prevSlice.countiesGeo);
+    const countiesGeo = {
+      type: "FeatureCollection",
+      features: pastelNormSet.size === 0
+        ? rawCountiesGeo.features
+        : rawCountiesGeo.features.filter(feat => {
+            const props = feat && feat.properties;
+            if (!props) return false;
+            const nc = normCityKey(props.city), np = normCityKey(props.province), nn = normCityKey(props.name);
+            return Boolean(
+              (nc && pastelNormSet.has(nc)) ||
+              (nn && pastelNormSet.has(nn)) ||
+              ((!nc || /^(?:北京|天津|上海|重庆|海南|香港|澳门|新加坡|台湾)$/.test(np)) && np && pastelNormSet.has(np))
+            );
+          })
+    };
 
     const extra = root.BUILTIN_MAP_EXTRA || {};
     function filterPolylineLayer(arrA, arrB, coordKey) {
@@ -1398,6 +1589,7 @@
     planLegRoute,
     rebuildAllRoutesOfflineSync,
     rebuildAllRoutesAndSegments,
+    detectCorridorCities,
     sliceGeoDataForProject
   };
 

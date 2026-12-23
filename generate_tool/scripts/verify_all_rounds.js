@@ -475,6 +475,223 @@ async function main() {
     `5g index.html wires sea_island preset, sea smart sample & 11-country badge`, 5);
   ok(`Southeast Asia 11-country pack (${seaFeatTotal} regions), GCJ-02 overseas guard, transport auto-color & flight/train numbers verified.`);
 
+  // ROUND 6: Real OSRM Highway Geometries, Multi-Zoom Road Styling & Datong 2024 XLSX Quality
+  startRound(6, "Real OSRM Highway Geometries, Multi-Zoom Road Styling & Datong 2024 XLSX Quality");
+
+  // 6a) Real highway geometries in BUILTIN_MAP_EXTRA.roadNetwork (China + SEA)
+  assert(Array.isArray(ME.roadNetwork) && ME.roadNetwork.length >= 60, `6a roadNetwork count >= 60 (${ME.roadNetwork?.length})`, 6);
+  const badRoads = (ME.roadNetwork || []).filter(r => !Array.isArray(r.path) || r.path.length < 2 || !Array.isArray(r.bbox) || r.bbox.length !== 4 || !r.bbox.every(Number.isFinite));
+  assert(badRoads.length === 0, `6a All ${ME.roadNetwork.length} roads have valid path & finite bbox`, 6);
+
+  for (const code of ["G1", "G2", "G4", "G5", "G6", "G45"]) {
+    const segs = ME.roadNetwork.filter(r => r.code === code && r.type === "hwy");
+    const totalPts = segs.reduce((s, r) => s + r.path.length, 0);
+    const minSegPts = segs.length ? Math.min(...segs.map(r => r.path.length)) : 0;
+    assert(segs.length >= 1 && minSegPts >= 40 && totalPts >= 40,
+      `6a Highway ${code} has real OSRM curve geometry (segs=${segs.length}, minSegPts=${minSegPts}, totalPts=${totalPts} >= 40)`, 6);
+  }
+
+  const bjRadials = ["G1", "G2", "G4", "G6"].map(c => ME.roadNetwork.find(r => r.id === c && r.type === "hwy"));
+  assert(bjRadials.every(Boolean), `6a G1, G2, G4, G6 expressway records present`, 6);
+  const bjStarts = bjRadials.map(r => r.path[0]);
+  const startKeys = new Set(bjStarts.map(pt => `${pt[0].toFixed(3)},${pt[1].toFixed(3)}`));
+  const hasLegacyCenter = bjStarts.some(pt => (Math.abs(pt[0] - 116.4) < 1e-3 && Math.abs(pt[1] - 39.9) < 1e-3) || (Math.abs(pt[0] - 116.3) < 1e-3 && Math.abs(pt[1] - 39.9) < 1e-3));
+  assert(startKeys.size === 4 && !hasLegacyCenter,
+    `6a G1/G2/G4/G6 anchored at 4 distinct ring interchanges (unique=${startKeys.size}, legacyCenter=${hasLegacyCenter})`, 6);
+
+  const s30 = ME.roadNetwork.find(r => r.code === "S30" && r.type === "hwy");
+  const g55 = ME.roadNetwork.find(r => r.code === "G55" && r.type === "hwy");
+  const g18 = ME.roadNetwork.find(r => r.code === "G18" && r.type === "hwy");
+  const g95 = ME.roadNetwork.find(r => r.code === "G95" && r.type === "hwy");
+  assert(Boolean(s30 && s30.path.length >= 40), `6a S30 京大/孙右高速 exists with >= 40 pts (${s30?.path?.length})`, 6);
+  assert(Boolean(g55 && g55.path.length >= 40), `6a G55 二广高速 exists with >= 40 pts (${g55?.path?.length})`, 6);
+  assert(Boolean(g18 && g18.path.length >= 40 && g95 && g95.path.length >= 40), `6a G18 (${g18?.path?.length}) & G95 (${g95?.path?.length}) exist with >= 40 pts`, 6);
+
+  const seaHwys = ME.roadNetwork.filter(r => String(r.id || "").startsWith("SEA_"));
+  const seaHwyPts = seaHwys.reduce((s, r) => s + r.path.length, 0);
+  assert(seaHwys.length === 10 && seaHwyPts >= 1000, `6a 10 SEA trunk highways traced (${seaHwyPts} pts >= 1000)`, 6);
+
+  // 6b) Multi-zoom road styling across StudioMapController & TravelMapExporter (opt-in >=100, detail >=165, labels >=195, shields >=220)
+  mc.setProject(PR.anhui2027, { fitView: true });
+  if (mc.chk && mc.chk.roads) mc.chk.roads.checked = true;
+  const renderAtScale = sc => {
+    mc.view.centerLng = 118.18; mc.view.centerLat = 30.25; mc.view.scale = sc; mc.render();
+    return { svg: els.get("studioMapSvg")?.innerHTML || "", ov: els.get("studioMarkerOverlay")?.innerHTML || "" };
+  };
+  const z90 = renderAtScale(90), z110 = renderAtScale(110), z175 = renderAtScale(175), z205 = renderAtScale(205), z235 = renderAtScale(235);
+  assert(!z90.svg.includes("#d4a359") && !z90.svg.includes("#d6cbb8") && !z90.svg.includes("s-hwy-text") && !z90.ov.includes("s-prov-badge"),
+    `6b scale=90 (<100): background roads & road labels hidden`, 6);
+  assert(z110.svg.includes("#d4a359") && z110.svg.includes("#fde68a") && !z110.svg.includes("#d6cbb8") && !z110.svg.includes("s-hwy-text") && !z110.ov.includes("s-prov-badge"),
+    `6b scale=110 (100..165): opt-in curved soft-gold highways (#d4a359 + #fde68a) without prov roads or text`, 6);
+  assert(z175.svg.includes("#d4a359") && z175.svg.includes("#fde68a") && z175.svg.includes("#d6cbb8") && !z175.svg.includes("s-hwy-text") && !z175.ov.includes("s-prov-badge"),
+    `6b scale=175 (165..195): detail gold hwy + ivory prov casings without text clutter`, 6);
+  assert(z205.svg.includes("s-hwy-text") && !z205.ov.includes("s-prov-badge"),
+    `6b scale=205 (195..220): curved expressway labels shown, prov shields hidden`, 6);
+  assert(z235.svg.includes("s-hwy-text") && z235.ov.includes("s-prov-badge"),
+    `6b scale=235 (>=220): both curved expressway labels & provincial shields shown`, 6);
+
+  const anhuiExportHtml = EX.generateStandaloneHtml(PR.anhui2027);
+  assert(anhuiExportHtml.includes("view.scale >= 100") && anhuiExportHtml.includes("view.scale >= 165") &&
+    anhuiExportHtml.includes("view.scale >= 195") && anhuiExportHtml.includes("view.scale >= 220") &&
+    anhuiExportHtml.includes("#d4a359") && anhuiExportHtml.includes(".hwy-curve-text") && anhuiExportHtml.includes(".prov-code-badge"),
+    `6b Exporter standalone HTML embeds matching multi-zoom road thresholds & styles`, 6);
+  ok(`Real highway curves (G1..G6/G45/S30/G55 + 10 SEA) & 4-tier multi-zoom road styling verified.`);
+
+  // 6c) Datong 2024 Qingming XLSX Deep Quality & Integration Check
+  const dtPath = path.join(REPO_ROOT, "大同2024清明", "20240404-0406清明大同.xlsx");
+  const { project: dtP, report: dtRep } = await XP.parseXlsxToProject(new Uint8Array(fs.readFileSync(dtPath)), { fileName: path.basename(dtPath), geoEngine: GE });
+
+  assert(dtP.meta.startDate === "2024-04-04" && dtP.meta.endDate === "2024-04-06",
+    `6c Datong ISO dates: ${dtP.meta.startDate} .. ${dtP.meta.endDate}`, 6);
+  assert(Array.isArray(dtRep.unmatchedNames) && dtRep.unmatchedNames.length === 0,
+    `6c Datong 0 unmatched tokens (unmatched=${JSON.stringify(dtRep.unmatchedNames)})`, 6);
+
+  const catAmt = re => (dtP.expenses.categories.find(c => re.test(c.name)) || {}).amount || 0;
+  const dailySum = (dtP.expenses.daily || []).reduce((s, d) => s + Number(d.amount || 0), 0);
+  const catSum = (dtP.expenses.categories || []).reduce((s, c) => s + Number(c.amount || 0), 0);
+  assert(dtP.expenses.total === 3492 && dailySum === 3492 && catSum === 3492,
+    `6c Datong expenses.total=${dtP.expenses.total}, dailySum=${dailySum}, catSum=${catSum} (all === 3492)`, 6);
+  assert(catAmt(/车辆|当地交通/) === 510 && catAmt(/餐饮/) === 1003 && catAmt(/门票/) === 1028 && catAmt(/住宿/) === 595 && catAmt(/其他/) === 356,
+    `6c Datong expense categories: car=${catAmt(/车辆|当地交通/)}, food=${catAmt(/餐饮/)}, ticket=${catAmt(/门票/)}, hotel=${catAmt(/住宿/)}, other=${catAmt(/其他/)}`, 6);
+  assert((dtP.ticketGuide || []).length === 5 && dtP.ticketGuide.some(t => t.name === "晋华宫矿山公园" && /85\*4/.test(t.adult)) && dtP.ticketGuide.some(t => t.name === "大同古城墙" && t.price === "¥100"),
+    `6c Datong ticketGuide has all 5 entries with breakdown notes`, 6);
+
+  const spotById = new Map(dtP.spots.map(s => [s.id, s]));
+  const parseKm = s => parseFloat(String(s || "").replace(/[^0-9.]/g, ""));
+  const [dtD1, dtD2, dtD3] = dtP.days;
+  const d1Spots = dtD1.spot_ids.map(id => spotById.get(id)).filter(Boolean);
+  const d2Spots = dtD2.spot_ids.map(id => spotById.get(id)).filter(Boolean);
+  const d3Spots = dtD3.spot_ids.map(id => spotById.get(id)).filter(Boolean);
+
+  const d1First = d1Spots[0], d1Last = d1Spots[d1Spots.length - 1];
+  assert(Boolean(d1First && /^北京/.test(d1First.name) && d1Last && /大同国宾/.test(d1Last.name) && d1Last.is_hotel && /连住/.test(d1Last.stay_tag || "")),
+    `6c D1 starts at ${d1First?.name} and ends at ${d1Last?.name} (${d1Last?.stay_tag})`, 6);
+
+  const d1Foods = d1Spots.filter(s => s.category === "food" && s.color_tag === "yellow").map(s => s.name);
+  assert(d1Foods.some(n => /东方削面/.test(n)) && d1Foods.some(n => /明月轩火锅/.test(n)),
+    `6c D1 includes yellow food pins 东方削面 & 明月轩火锅 (${JSON.stringify(d1Foods)})`, 6);
+
+  const yld = d1Spots.find(s => /玉龙洞/.test(s.name));
+  assert(Boolean(yld && Math.abs(yld.coords[0] - 113.04) < 0.08 && Math.abs(yld.coords[1] - 40.05) < 0.08 && Math.abs(yld.coords[0] - 113.708) > 0.3),
+    `6c 玉龙洞 geocoded to Qifengshan [${yld?.coords}] (not Hunyuan 113.708)`, 6);
+
+  const d1Km = parseKm(dtD1.total_km);
+  assert(Number.isFinite(d1Km) && d1Km > 300 && d1Km < 560, `6c D1 total_km=${dtD1.total_km} (< 560 km, no double-back)`, 6);
+
+  assert(Boolean(d2Spots[0]?.id === d1Last?.id && d2Spots.some(s => /1\+1面馆/.test(s.name) && s.category === "food" && s.color_tag === "yellow") && dtRep.hotelsCount === 1),
+    `6c D2 starts from multi-night hotel (${d2Spots[0]?.short_name}), keeps 1+1面馆 yellow pin, single hotel entity`, 6);
+
+  const d3First = d3Spots[0], d3Last = d3Spots[d3Spots.length - 1];
+  const idxMus = d3Spots.findIndex(s => /大同市博物馆/.test(s.name));
+  const idxWall = d3Spots.findIndex(s => /大同古城墙/.test(s.name));
+  const idxVol = d3Spots.findIndex(s => /火山群/.test(s.name));
+  const d3Km = parseKm(dtD3.total_km);
+  assert(Boolean(d3First && !/^北京/.test(d3First.name) && /大同国宾/.test(d3First.name)),
+    `6c D3 does NOT start from 北京 (starts from ${d3First?.short_name || d3First?.name})`, 6);
+  assert(idxMus >= 0 && idxWall > idxMus && idxVol > idxWall && idxVol === d3Spots.length - 2 && d3Last && /^北京家/.test(d3Last.name),
+    `6c D3 chronological order: 大同市博物馆(${idxMus}) -> 大同古城墙(${idxWall}) -> 火山群(${idxVol}) -> ${d3Last?.name}(${d3Spots.length - 1})`, 6);
+  assert(Number.isFinite(d3Km) && d3Km > 250 && d3Km < 500,
+    `6c D3 total_km=${dtD3.total_km} (< 500 km, not 1019 km)`, 6);
+  assert((dtP.segmentsOver20km || []).some(g => /S30|G55/.test(g.road_name || "")),
+    `6c Datong >20km segments route via upgraded S30/G55 expressways`, 6);
+
+  const dtSlice = GE.sliceGeoDataForProject(dtP);
+  const dtHtml = EX.generateStandaloneHtml(dtP, { sliceData: dtSlice, embedProjectJson: true });
+  checkHtml(dtHtml, "6c Datong Export", 6);
+  const dtRt = IM.importFromHtml(dtHtml);
+  assert(dtRt.days.length === 3 && dtRt.expenses.total === 3492 && dtRt.spots.filter(s => s.color_tag === "yellow").length === 6,
+    `6c Datong standalone HTML export & import round-trip lossless`, 6);
+  ok(`Datong 2024 Qingming XLSX verified: ISO dates, ¥3492 exact categories/daily, 6 yellow food pins, D1=${dtD1.total_km}, D3=${dtD3.total_km}, S30/G55 routing.`);
+
+  // ROUND 7: Real County Polygons, Corridor City Pastel, Spot Color Tags & Default Checkboxes
+  startRound(7, "Real County Polygons, Corridor City Pastel, Spot Color Tags & Default Checkboxes");
+
+  // 7a) Real county polygons in BUILTIN_COUNTIES_GEO (>= 12 vertices on target counties, 0 fake octagons)
+  const countPolyVerts = geom => {
+    if (!geom) return 0;
+    const polys = geom.type === "Polygon" ? [geom.coordinates] : (geom.type === "MultiPolygon" ? geom.coordinates : []);
+    let verts = 0;
+    for (const poly of polys) {
+      if (!Array.isArray(poly)) continue;
+      for (const ring of poly) {
+        if (Array.isArray(ring) && ring.length >= 4) verts += ring.length - 1; // unique ring vertices excluding closing point
+      }
+    }
+    return verts;
+  };
+  for (const [cName, expCity] of [["宣化区", "张家口"], ["怀安县", "张家口"], ["阳高县", "大同"], ["浑源县", "大同"], ["昌平区", "北京"]]) {
+    const feat = KTG.features.find(f => f?.properties?.name === cName && (
+      String(f?.properties?.city || "").includes(expCity) || String(f?.properties?.province || "").includes(expCity)
+    ));
+    const vCount = countPolyVerts(feat?.geometry);
+    assert(Boolean(feat && vCount >= 12), `7a Real county polygon ${cName} (${expCity}) has ${vCount} unique vertices (>= 12, no 8-sided octagon)`, 7);
+  }
+  let polyCounties = 0, pointOnlyCounties = 0, badCountyRings = 0;
+  for (const f of KTG.features) {
+    const g = f?.geometry;
+    const polys = g?.type === "Polygon" ? (g.coordinates?.length ? [g.coordinates] : []) : (g?.type === "MultiPolygon" ? g.coordinates : []);
+    if (!polys.length) {
+      if (f?.properties?.pointOnly) pointOnlyCounties++;
+      else badCountyRings++;
+      continue;
+    }
+    polyCounties++;
+    for (const poly of polys) {
+      for (const ring of poly) {
+        if (!Array.isArray(ring) || ring.length < 4) { badCountyRings++; continue; }
+        const a = ring[0], b = ring[ring.length - 1];
+        if (!a || !b || a[0] !== b[0] || a[1] !== b[1] || ring.some(pt => !Array.isArray(pt) || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1]))) badCountyRings++;
+      }
+    }
+  }
+  assert(polyCounties >= 2870 && badCountyRings === 0,
+    `7a ${polyCounties} real county polygons & ${pointOnlyCounties} point-only sub-districts validated (badCountyRings=${badCountyRings})`, 7);
+
+  // 7b) Automatic land-corridor city pastel detection & county scoping on Datong 2024 Qingming XLSX
+  const pastelKeys = Object.keys(dtSlice.cityPastel || {});
+  const hasPastelCity = kw => pastelKeys.some(k => k.includes(kw));
+  assert(hasPastelCity("北京") && hasPastelCity("大同"),
+    `7b Datong sliceGeoDataForProject cityPastel includes 北京市 & 大同市 (${JSON.stringify(pastelKeys)})`, 7);
+  assert(hasPastelCity("张家口") || hasPastelCity("保定"),
+    `7b Datong sliceGeoDataForProject auto-detects corridor city 张家口市 and/or 保定市 in cityPastel (${JSON.stringify(pastelKeys)})`, 7);
+  const nonPastelLeak = (dtSlice.countiesGeo?.features || []).filter(f => {
+    const pr = f?.properties || {};
+    const c = String(pr.city || pr.province || "");
+    return !pastelKeys.some(pk => pk.replace(/[市省区县]|特别行政区|自治区/g, "") === c.replace(/[市省区县]|特别行政区|自治区/g, ""));
+  });
+  assert((dtSlice.countiesGeo?.features?.length || 0) >= 20 && nonPastelLeak.length === 0,
+    `7b Datong sliced counties (${dtSlice.countiesGeo?.features?.length}) strictly scoped to cityPastel corridor cities (leaks=${nonPastelLeak.length})`, 7);
+
+  // 7c) Spot color tags on Datong XLSX (green scenic, yellow food, hotel stay, core departure/return hubs) & 4-category legend
+  const dtHotels = dtP.spots.filter(s => s.is_hotel);
+  const dtFoods = dtP.spots.filter(s => !s.is_hotel && s.category === "food");
+  const dtHubs = dtP.spots.filter(s => !s.is_hotel && (/^北京/.test(s.name) || s.category === "transport"));
+  const dtScenics = dtP.spots.filter(s => !s.is_hotel && s.category !== "food" && !/^北京/.test(s.name) && s.category !== "transport");
+  assert(dtScenics.length >= 10 && dtScenics.every(s => s.color_tag === "green"),
+    `7c All ${dtScenics.length} Datong scenic spots have color_tag === "green"`, 7);
+  assert(dtFoods.length === 6 && dtFoods.every(s => s.color_tag === "yellow"),
+    `7c All ${dtFoods.length} Datong food spots have color_tag === "yellow"`, 7);
+  assert(dtHotels.length === 1 && dtHotels.every(s => s.color_tag === "hotel"),
+    `7c Datong hotel spot has color_tag === "hotel"`, 7);
+  assert(dtHubs.length >= 2 && dtHubs.every(s => s.color_tag === "core"),
+    `7c Departure/return hubs (${dtHubs.map(s => s.name).join(", ")}) have color_tag === "core"`, 7);
+  assert(dtHtml.includes("主线/起止") && dtHtml.includes("游览景点") && dtHtml.includes("美食打卡") && dtHtml.includes("已订酒店"),
+    `7c Exported HTML renders crisp 4-category legend bar`, 7);
+
+  // 7d) Default checkboxes (#chkRoads & #chkDist unchecked by default in exported HTML & Studio index.html)
+  const isChkDefaultChecked = (htmlStr, id) => {
+    const m = new RegExp(`<input\\b[^>]*\\bid=["']${id}["'][^>]*>`, "i").exec(htmlStr);
+    return m ? /\bchecked\b/i.test(m[0]) : null;
+  };
+  assert(isChkDefaultChecked(dtHtml, "chkRoads") === false && isChkDefaultChecked(dtHtml, "chkDist") === false,
+    `7d Exported HTML #chkRoads and #chkDist are unchecked by default`, 7);
+  assert(isChkDefaultChecked(dtHtml, "chkRoutes") === true && isChkDefaultChecked(dtHtml, "chkSpots") === true &&
+    isChkDefaultChecked(dtHtml, "chkStays") === true && isChkDefaultChecked(dtHtml, "chkCounties") === true && isChkDefaultChecked(dtHtml, "chkCong") === true,
+    `7d Exported HTML #chkRoutes/#chkSpots/#chkStays/#chkCounties/#chkCong remain checked by default`, 7);
+  assert(isChkDefaultChecked(idxHtml, "chkMapRoads") === false && isChkDefaultChecked(idxHtml, "chkMapDist") === false,
+    `7d Studio index.html #chkMapRoads and #chkMapDist are unchecked by default`, 7);
+  ok(`Real counties (${polyCounties} polys), corridor pastel (${pastelKeys.join("/")}), green/yellow/hotel/core tags & default unchecked road/dist verified.`);
+
   console.log(`\n=== SUMMARY (${((Date.now() - t0) / 1000).toFixed(2)}s): ${total - failed}/${total} PASSED ===`);
   for (const [id, st] of Object.entries(rounds)) console.log(`  Round ${id}: ${st.passed} passed, ${st.failed} failed (${st.title})`);
   if (failed > 0) { failures.forEach(f => console.error("  - " + f)); process.exit(1); }

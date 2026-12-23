@@ -47,9 +47,15 @@
   }
 
   function ensureFeatureMeta(feat) {
-    if (!feat || !feat.geometry) return null;
+    if (!feat) return null;
     const props = feat.properties || (feat.properties = {});
     if (props.bbox && props.center) return props;
+    if (!feat.geometry) {
+      if (!isValidCoord(props.center)) return null;
+      const cx = +props.center[0], cy = +props.center[1];
+      props.bbox = props.bbox || [cx, cy, cx, cy];
+      return props;
+    }
     const g = feat.geometry, polys = g.type === "Polygon" ? [g.coordinates] : (g.type === "MultiPolygon" ? g.coordinates : []);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, sx = 0, sy = 0, n = 0;
     for (const poly of polys) {
@@ -63,6 +69,81 @@
     props.bbox = props.bbox || [x0, y0, x1, y1];
     props.center = props.center || (n ? [+(sx / n).toFixed(4), +(sy / n).toFixed(4)] : [(x0 + x1) / 2, (y0 + y1) / 2]);
     return props;
+  }
+
+  function pointInRingLocal(lng, lat, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+      if (((yi > lat) !== (yj > lat)) && (lng < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-15) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+
+  function pointInGeomLocal(lng, lat, geom) {
+    if (!geom) return false;
+    const polys = geom.type === "Polygon" ? [geom.coordinates] : (geom.type === "MultiPolygon" ? geom.coordinates : []);
+    for (const rings of polys) {
+      if (!rings || !rings[0] || !pointInRingLocal(lng, lat, rings[0])) continue;
+      let hole = false;
+      for (let h = 1; h < rings.length; h++) if (pointInRingLocal(lng, lat, rings[h])) { hole = true; break; }
+      if (!hole) return true;
+    }
+    return false;
+  }
+
+  function detectCorridorCitiesFallback(days, feats) {
+    if (!Array.isArray(feats) || !feats.length || !Array.isArray(days) || !days.length) return [];
+    const landPolys = [];
+    let totalKm = 0;
+    days.forEach(d => {
+      if (!d || d.transport_mode === "flight" || d.transport_mode === "train" || (Array.isArray(d.dash) ? d.dash.length : d.dash)) return;
+      (d.paths || []).forEach(poly => {
+        if (!Array.isArray(poly) || poly.length < 2) return;
+        let km = 0;
+        for (let i = 1; i < poly.length; i++) {
+          if (!isValidCoord(poly[i - 1]) || !isValidCoord(poly[i])) continue;
+          const cl = Math.cos(((+poly[i - 1][1] + +poly[i][1]) * 0.5 * Math.PI) / 180);
+          km += Math.hypot((+poly[i][0] - +poly[i - 1][0]) * cl, +poly[i][1] - +poly[i - 1][1]) * 111.32;
+        }
+        if (km > 0.5) { landPolys.push(poly); totalKm += km; }
+      });
+    });
+    if (totalKm <= 0) return [];
+    const stepKm = Math.max(12, totalKm / 48), samples = [];
+    for (let p = 0; p < landPolys.length && samples.length < 56; p++) {
+      const poly = landPolys[p];
+      let nextT = 0, acc = 0;
+      for (let i = 1; i < poly.length && samples.length < 56; i++) {
+        const a = poly[i - 1], b = poly[i];
+        if (!isValidCoord(a) || !isValidCoord(b)) continue;
+        const cl = Math.cos(((+a[1] + +b[1]) * 0.5 * Math.PI) / 180);
+        const segKm = Math.hypot((+b[0] - +a[0]) * cl, +b[1] - +a[1]) * 111.32;
+        while (segKm > 1e-6 && acc + segKm >= nextT && samples.length < 56) {
+          const t = Math.max(0, Math.min(1, (nextT - acc) / segKm));
+          samples.push([+a[0] + (+b[0] - +a[0]) * t, +a[1] + (+b[1] - +a[1]) * t]);
+          nextT += stepKm;
+        }
+        acc += segKm;
+      }
+      const last = poly[poly.length - 1];
+      if (isValidCoord(last) && samples.length < 58) samples.push([+last[0], +last[1]]);
+    }
+    const order = [], counts = new Map();
+    samples.forEach(([lng, lat]) => {
+      for (let i = 0; i < feats.length; i++) {
+        const f = feats[i], pr = ensureFeatureMeta(f), bb = pr && pr.bbox;
+        if (!pr || !pr.name || !bb || !f.geometry || lng < bb[0] || lng > bb[2] || lat < bb[1] || lat > bb[3]) continue;
+        if (pointInGeomLocal(lng, lat, f.geometry)) {
+          const nm = String(pr.name);
+          if (!counts.has(nm)) { counts.set(nm, 0); order.push(nm); }
+          counts.set(nm, counts.get(nm) + 1);
+          break;
+        }
+      }
+    });
+    const minHits = totalKm >= 65 ? 2 : 1;
+    return order.filter(nm => (counts.get(nm) || 0) >= minHits);
   }
 
   function extractVisibleHwySubpath(pts, projectFn, w, h) {
@@ -163,13 +244,25 @@
   proto._syncDerivedGeo = function () {
     const p = this.project || {}, spots = (p.spots || []).filter(s => isValidCoord(s.coords)), days = Array.isArray(p.days) ? p.days : [];
     const spotMap = new Map(spots.map(s => [String(s.id), s])), allPts = [], corePts = [], hotelPts = [], visitedCities = [];
+    const pushVisited = cn => {
+      const c = String(cn || "").trim();
+      if (!c) return;
+      const nk = normCity(c);
+      if (!visitedCities.some(v => v === c || (nk && normCity(v) === nk))) visitedCities.push(c);
+    };
     spots.forEach(s => {
       const c = [+s.coords[0], +s.coords[1]]; allPts.push(c);
       if (isSpotHotel(s) || s.stay_tag) hotelPts.push(c);
       if (s.day !== "D0" || days.length <= 2) corePts.push(c);
-      const cn = String(s.city || "").trim(); if (cn && !visitedCities.includes(cn)) visitedCities.push(cn);
+      pushVisited(s.city);
     });
     days.forEach(d => (d.paths || []).forEach(poly => (poly || []).forEach(pt => { if (isValidCoord(pt)) allPts.push([+pt[0], +pt[1]]); })));
+
+    const cityFeats = (root.BUILTIN_CITIES_GEO && root.BUILTIN_CITIES_GEO.features) || (p.geoSlice && p.geoSlice.citiesGeo && p.geoSlice.citiesGeo.features) || [];
+    const corridorCities = (root.GeoRoutingEngine && typeof root.GeoRoutingEngine.detectCorridorCities === "function")
+      ? root.GeoRoutingEngine.detectCorridorCities(days, cityFeats)
+      : detectCorridorCitiesFallback(days, cityFeats);
+    corridorCities.forEach(pushVisited);
 
     const allB = this._computeBounds(allPts, 0.12), candCore = corePts.length ? this._computeBounds(corePts, 0.12) : allB;
     const hotelB = hotelPts.length ? this._computeBounds(hotelPts, 0.14) : candCore, savedRb = (p.meta && p.meta.regionBounds) || {};
@@ -188,10 +281,18 @@
     const ref = rb.CORE || rb.ALL || [115, 30, 119, 34];
     this.cosLat = Math.max(0.35, Math.cos(((+ref[1] + +ref[3]) / 2) * Math.PI / 180));
     const pastel = Object.assign({}, (p.geoSlice && p.geoSlice.cityPastel) || {}, (p.meta && p.meta.cityPastel) || {});
+    this.cityPastelNorm = {};
+    Object.keys(pastel).forEach(k => { const nk = normCity(k); if (nk && !this.cityPastelNorm[nk]) this.cityPastelNorm[nk] = pastel[k]; });
     let idx = Object.keys(pastel).length;
-    visitedCities.forEach(c => { if (!pastel[c]) pastel[c] = PASTEL_PALETTE[idx++ % PASTEL_PALETTE.length]; });
-    this.cityPastel = pastel; this.cityPastelNorm = {};
-    Object.keys(pastel).forEach(k => { this.cityPastelNorm[normCity(k)] = pastel[k]; });
+    visitedCities.forEach(c => {
+      if (!pastel[c]) {
+        const nk = normCity(c);
+        const col = (nk && this.cityPastelNorm[nk]) ? this.cityPastelNorm[nk] : PASTEL_PALETTE[idx++ % PASTEL_PALETTE.length];
+        pastel[c] = col;
+        if (nk && !this.cityPastelNorm[nk]) this.cityPastelNorm[nk] = col;
+      }
+    });
+    this.cityPastel = pastel;
   };
 
   proto.setProject = function (project, opts) {
@@ -309,22 +410,33 @@
     const counties = (root.BUILTIN_COUNTIES_GEO && root.BUILTIN_COUNTIES_GEO.features) || (slice.countiesGeo && slice.countiesGeo.features) || [];
     const pickLayer = k => (extra[k] && extra[k].length ? extra[k] : slice[k]) || [], roadNet = pickLayer("roadNetwork");
     const cityStyle = n => n ? (this.cityPastel[n] || this.cityPastelNorm[normCity(n)] || null) : null;
+    const inPastelCounty = pr => Boolean(pr && (
+      cityStyle(pr.city) ||
+      cityStyle(pr.name) ||
+      ((!pr.city || /^(?:北京|天津|上海|重庆|海南|香港|澳门|新加坡|台湾)/.test(pr.province || "")) && cityStyle(pr.province))
+    ));
     let svg = "", defs = "", hwySvg = "", leaders = "", overlay = "";
 
-    cities.forEach(f => { const pr = ensureFeatureMeta(f); if (pr && inBbox(pr.bbox) && !cityStyle(pr.name)) svg += `<path d="${geomToPath(f.geometry)}" fill="#f4f7fb" stroke="#cbd5e1" stroke-width="1.0" />`; });
-    cities.forEach(f => { const pr = ensureFeatureMeta(f), st = pr && cityStyle(pr.name); if (pr && st && inBbox(pr.bbox)) svg += `<path d="${geomToPath(f.geometry)}" fill="${esc(st.fill)}" fill-opacity="0.82" stroke="${esc(st.stroke)}" stroke-width="1.5" />`; });
-    if (showCounties && this.view.scale >= 85) counties.forEach(f => { const pr = ensureFeatureMeta(f); if (pr && inBbox(pr.bbox)) svg += `<path d="${geomToPath(f.geometry)}" fill="none" stroke="rgba(100,116,139,0.26)" stroke-width="0.75" />`; });
+    cities.forEach(f => { const pr = ensureFeatureMeta(f); if (f.geometry && pr && inBbox(pr.bbox) && !cityStyle(pr.name)) svg += `<path d="${geomToPath(f.geometry)}" fill="#f4f7fb" stroke="#cbd5e1" stroke-width="1.0" />`; });
+    cities.forEach(f => { const pr = ensureFeatureMeta(f), st = pr && cityStyle(pr.name); if (f.geometry && pr && st && inBbox(pr.bbox)) svg += `<path d="${geomToPath(f.geometry)}" fill="${esc(st.fill)}" fill-opacity="0.82" stroke="${esc(st.stroke)}" stroke-width="1.5" />`; });
+    if (showCounties && this.view.scale >= 85) counties.forEach(f => {
+      const pr = ensureFeatureMeta(f);
+      if (f.geometry && pr && inBbox(pr.bbox) && (inPastelCounty(pr) || this.view.scale >= 280)) {
+        const d = geomToPath(f.geometry);
+        if (d) svg += `<path d="${d}" fill="none" stroke="rgba(100,116,139,0.26)" stroke-width="0.75" />`;
+      }
+    });
     pickLayer("scenicParks").forEach(sp => { if (inBbox(ensurePolyBbox(sp, "ring"))) svg += `<path d="${ringToPath(sp.ring)}" fill="#b6ecc8" fill-opacity="0.58" stroke="#86efac" stroke-width="0.6" />`; });
     if (showWaters) {
       pickLayer("waterLines").forEach(rv => { if (inBbox(ensurePolyBbox(rv, "coords"))) { const d = coordsToPath(rv.coords); if (d) svg += `<path d="${d}" fill="none" stroke="#93c5fd" stroke-width="${Number(rv.width) || 1.8}" stroke-linecap="round" stroke-linejoin="round" opacity="0.65" />`; } });
       pickLayer("waterPolygons").forEach(wp => { if (inBbox(ensurePolyBbox(wp, "ring"))) svg += `<path d="${ringToPath(wp.ring)}" fill="#bfdbfe" fill-opacity="0.55" stroke="#60a5fa" stroke-width="0.8" />`; });
     }
-    if (showRoads && this.view.scale >= 140) {
+    if (showRoads && this.view.scale >= 100) {
       if (!isDetail) {
         roadNet.forEach(rn => {
           if (rn.type !== "hwy" || !inBbox(ensurePolyBbox(rn, "path"))) return;
           const d = coordsToPath(rn.path);
-          if (d) svg += `<path d="${d}" fill="none" stroke="#dfd2bc" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />`;
+          if (d) svg += `<path d="${d}" fill="none" stroke="#d4a359" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.58" /><path d="${d}" fill="none" stroke="#fde68a" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" opacity="0.76" />`;
         });
       } else {
         pickLayer("railways").forEach(rw => { if (inBbox(ensurePolyBbox(rw, "coords"))) { const d = coordsToPath(rw.coords); if (d) svg += `<path d="${d}" fill="none" stroke="#b4bec8" stroke-width="1.4" stroke-linecap="round" opacity="0.55" /><path d="${d}" fill="none" stroke="#fff" stroke-width="0.95" stroke-dasharray="6,6" stroke-linecap="round" opacity="0.78" />`; } });
@@ -370,6 +482,29 @@
           }
         }
       });
+      if (!showDist && this.view.scale >= 120) {
+        const hwyLblPlaced = [], seenHwyLbl = new Set();
+        const candSegs = (p.segmentsOver20km || []).filter(seg => {
+          if (!seg || !(Number(seg.distance_km) > 45) || !this._branchOk(seg)) return false;
+          if (this.activeFilter !== "CORE" && this.activeFilter !== "ALL" && this.activeFilter !== "HOTELS" && !String(seg.day || "").startsWith(this.activeFilter)) return false;
+          const dr = days.find(r => r.day === seg.day && this._isRouteVisible(r));
+          if (dr && (dr.transport_mode === "flight" || dr.transport_mode === "train" || dr.dash)) return false;
+          return /^[GS]\d/i.test(String(seg.road_name || "").trim());
+        }).slice().sort((a, b) => (Number(b.distance_km) || 0) - (Number(a.distance_km) || 0));
+        for (let i = 0; i < candSegs.length && hwyLblPlaced.length < 3; i++) {
+          const seg = candSegs[i], mid = isValidCoord(seg.mid_coords) ? seg.mid_coords : polylineMidCoord([seg.path]);
+          if (!isValidCoord(mid)) continue;
+          const rawFirst = String(seg.road_name || "").split(/\s*(?:→|->|\/|,|，)\s*/)[0].trim();
+          if (!/^[GS]\d/i.test(rawFirst)) continue;
+          const lbl = rawFirst.replace(/^([GS]\d{1,4})(?=[\u4e00-\u9fa5])/, "$1 ");
+          if (seenHwyLbl.has(lbl)) continue;
+          const [x, y] = this.projectPt(mid[0], mid[1]);
+          if (x < 24 || x > w - 24 || y < 16 || y > h - 16) continue;
+          if (hwyLblPlaced.some(b => Math.abs(b[0] - x) < 95 && Math.abs(b[1] - y) < 26)) continue;
+          hwyLblPlaced.push([x, y]); seenHwyLbl.add(lbl);
+          overlay += `<div class="s-route-hwy-label" style="position:absolute;left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;transform:translate(-50%,-50%);font-size:10px;font-weight:800;color:#0369a1;text-shadow:0 0 3px #fff,0 0 3px #fff,0 1px 2px #fff;letter-spacing:0.3px;white-space:nowrap;z-index:5;pointer-events:none;">${esc(lbl)}</div>`;
+        }
+      }
     }
     if (this.selectedSegmentId) {
       const seg = (p.segmentsOver20km || []).find(s => s.id === this.selectedSegmentId), d = seg && coordsToPath(seg.path);
@@ -385,7 +520,8 @@
     if (showCounties && isDetail) {
       const placed = [];
       counties.forEach(f => {
-        const pr = f.properties; if (!pr || !pr.center || !pr.name || !inBbox(pr.bbox)) return;
+        const pr = ensureFeatureMeta(f);
+        if (!pr || !pr.center || !pr.name || !inBbox(pr.bbox) || !(inPastelCounty(pr) || this.view.scale >= 280)) return;
         const [x, y] = this.projectPt(pr.center[0], pr.center[1]);
         if (x >= -40 && x <= w + 40 && y >= -20 && y <= h + 20 && (this.view.scale >= 260 || !placed.some(b => Math.abs(b[0] - x) < 46 && Math.abs(b[1] - y) < 15))) {
           placed.push([x, y]); overlay += `<div class="s-county-label" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;">${esc(pr.name)}</div>`;
@@ -408,10 +544,10 @@
         }
       });
     }
-    if (showDist && (isDetail || this.selectedSegmentId)) {
+    if ((showDist && isDetail) || this.selectedSegmentId) {
       const placed = [];
       (p.segmentsOver20km || []).forEach(seg => {
-        if (!seg || !isValidCoord(seg.mid_coords) || !this._branchOk(seg) || (!isDetail && this.selectedSegmentId !== seg.id)) return;
+        if (!seg || !isValidCoord(seg.mid_coords) || !this._branchOk(seg) || ((!showDist || !isDetail) && this.selectedSegmentId !== seg.id)) return;
         if (this.activeFilter !== "CORE" && this.activeFilter !== "ALL" && this.activeFilter !== "HOTELS" && !String(seg.day || "").startsWith(this.activeFilter)) return;
         const [x, y] = this.projectPt(seg.mid_coords[0], seg.mid_coords[1]);
         if (x < -50 || x > w + 50 || y < -20 || y > h + 20 || (this.selectedSegmentId !== seg.id && placed.some(b => Math.abs(b[0] - x) < 68 && Math.abs(b[1] - y) < 20))) return;
@@ -436,7 +572,8 @@
         if (!this._isSpotVisible(spot, days)) return;
         const pureHotel = isSpotHotel(spot), hasStay = pureHotel || Boolean(spot.stay_tag), isSel = String(this.selectedSpotId) === String(spot.id);
         if ((pureHotel && !showStays) || (!pureHotel && !showSpots && !(showStays && hasStay))) return;
-        const overviewKeep = hasAnyStay ? hasStay : ((spot.priority || 3) <= 2 || spots.length <= 28);
+        const isAnchorHub = spot.category === "city" || spot.price_badge === "出发" || spot.price_badge === "返程";
+        const overviewKeep = hasAnyStay ? (hasStay || isAnchorHub) : ((spot.priority || 3) <= 2 || spots.length <= 28);
         if (!isDetail && !overviewKeep && !isSel && (this.activeFilter === "CORE" || this.activeFilter === "ALL")) return;
         const [x, y] = this.projectPt(+spot.coords[0], +spot.coords[1]); if (x < -80 || x > w + 80 || y < -35 || y > h + 35) return;
 
