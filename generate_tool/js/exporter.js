@@ -282,8 +282,8 @@
   .city-map-label.corridor{font-size:10.5px;font-weight:600;color:rgba(100,116,139,.42)}
   .county-map-label{position:absolute;transform:translate(-50%,-50%);font-size:10.5px;font-weight:700;color:rgba(71,85,105,.68);text-shadow:0 0 3px #fff,0 0 3px #fff;white-space:nowrap;z-index:3}
   .geo-map-label{font-size:11px;font-weight:700;fill:rgba(100,116,139,.55);letter-spacing:2px;pointer-events:none}
-  .prov-code-badge{position:absolute;transform:translate(-50%,-50%);font-size:9px;font-weight:800;padding:.5px 3.5px;border-radius:2.5px;background:#f59e0b;color:#fff;white-space:nowrap;z-index:5}
-  .hwy-curve-text{font-size:10.5px;font-weight:800;fill:#1e293b;stroke:#fff;stroke-width:3px;paint-order:stroke;letter-spacing:1px;pointer-events:none}
+  .prov-code-badge{position:absolute;transform:translate(-50%,-50%);font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:3.5px;background:rgba(254,243,199,.92);border:1px solid #d97706;color:#92400e;white-space:nowrap;z-index:5}
+  .hwy-curve-text{font-size:9.5px;font-weight:700;fill:#475569;stroke:#ffffff;stroke-width:2.6px;paint-order:stroke;letter-spacing:.8px;pointer-events:none}
   .dist-map-pill{position:absolute;transform:translate(-50%,-50%);background:rgba(255,255,255,.94);border:1px solid #94a3b8;color:#1e293b;font-size:10px;font-weight:700;padding:1.5px 5px;border-radius:10px;white-space:nowrap;z-index:7;box-shadow:0 1px 3px rgba(0,0,0,.08)}
   .route-trans-pill{position:absolute;transform:translate(-50%,-50%);background:rgba(255,255,255,.96);border:1.5px solid #ea580c;color:#c2410c;font-size:10.5px;font-weight:800;padding:1.5px 7px;border-radius:999px;white-space:nowrap;z-index:13;box-shadow:0 2px 6px rgba(15,23,42,.12)}
   .route-trans-pill.is-flight{background:rgba(245,243,255,.97)}
@@ -472,6 +472,40 @@ function unproject(x, y) { return [view.centerLng + (x - (mapStage.clientWidth |
 function ringToPath(ring) { return (!ring || !ring.length) ? "" : ring.map((c, i) => { const [x, y] = project(c[0], c[1]); return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join(" ") + "Z"; }
 function geomToPath(g) { return !g ? "" : g.type === "Polygon" ? g.coordinates.map(ringToPath).join(" ") : g.type === "MultiPolygon" ? g.coordinates.map(p => p.map(ringToPath).join(" ")).join(" ") : ""; }
 function coordsToSvgPath(pts) { return (!pts || pts.length < 2) ? "" : pts.map((c, i) => { const [x, y] = project(c[0], c[1]); return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join(" "); }
+function extractVisibleHwySubpath(pts, w, h) {
+  if (!Array.isArray(pts) || pts.length < 2) return null;
+  let bestRun = null, bestLen = 0, cur = [], curLen = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const c = pts[i]; if (!c) continue;
+    const p = project(c[0], c[1]);
+    if (p[0] > -50 && p[0] < w + 50 && p[1] > -50 && p[1] < h + 50) {
+      if (cur.length) curLen += Math.hypot(p[0] - cur[cur.length - 1][0], p[1] - cur[cur.length - 1][1]);
+      cur.push(p);
+    } else if (cur.length) {
+      if (curLen > bestLen) { bestLen = curLen; bestRun = cur; }
+      cur = []; curLen = 0;
+    }
+  }
+  if (curLen > bestLen) { bestLen = curLen; bestRun = cur; }
+  if (!bestRun || bestRun.length < 2 || bestLen < 85) return null;
+  const half = bestLen / 2, winHalf = 75, win = [];
+  let acc = 0;
+  for (let i = 0; i < bestRun.length; i++) {
+    if (i > 0) acc += Math.hypot(bestRun[i][0] - bestRun[i - 1][0], bestRun[i][1] - bestRun[i - 1][1]);
+    if (acc >= half - winHalf && acc <= half + winHalf) win.push(bestRun[i]);
+  }
+  const raw = win.length >= 2 ? win : bestRun;
+  const smooth = [raw[0]];
+  for (let i = 1; i < raw.length - 1; i++) {
+    if (Math.hypot(raw[i][0] - smooth[smooth.length - 1][0], raw[i][1] - smooth[smooth.length - 1][1]) >= 12) smooth.push(raw[i]);
+  }
+  smooth.push(raw[raw.length - 1]);
+  let sLen = 0;
+  for (let i = 1; i < smooth.length; i++) sLen += Math.hypot(smooth[i][0] - smooth[i - 1][0], smooth[i][1] - smooth[i - 1][1]);
+  if (sLen < 85) return null;
+  if (smooth[smooth.length - 1][0] < smooth[0][0]) smooth.reverse();
+  return { pts: smooth, mid: smooth[smooth.length >> 1] };
+}
 function polylineMidCoord(paths) {
   let best = null, bestLen = -1;
   (paths || []).forEach(pts => {
@@ -541,25 +575,32 @@ function renderMap() {
   (WATER_POLYGONS || []).forEach(wp => { if (inBbox(wp.bbox)) svgHtml += \`<path d="\${ringToPath(wp.ring)}" fill="#bfdbfe" fill-opacity="0.55" stroke="#60a5fa" stroke-width="0.8" />\`; });
   (ROUTES_DATA.geoLabels || []).forEach(g => { if (!g.coords) return; const [x, y] = project(g.coords[0], g.coords[1]); if (x > -100 && x < w + 100 && y > -30 && y < h + 30) svgHtml += \`<text class="geo-map-label" x="\${x.toFixed(1)}" y="\${y.toFixed(1)}" text-anchor="middle" transform="rotate(\${Number(g.rotate) || 0} \${x.toFixed(1)} \${y.toFixed(1)})">\${esc(g.text)}</text>\`; });
 
-  if (showRoads && view.scale >= 135) {
-    (ROUTES_DATA.railways || []).forEach(rw => { const p = coordsToSvgPath(rw.coords); if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#b4bec8" stroke-width="1.6" stroke-linecap="round" opacity="0.65" /><path d="\${p}" fill="none" stroke="#fff" stroke-width="1.1" stroke-dasharray="6,6" stroke-linecap="round" opacity="0.85" />\`; });
-    (ROUTES_DATA.roadNetwork || []).forEach(rn => { if (rn.type === "prov" && inBbox(rn.bbox)) { const p = coordsToSvgPath(rn.path); if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#dfc075" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" /><path d="\${p}" fill="none" stroke="#fff3a8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.95" />\`; } });
-    (ROUTES_DATA.roadNetwork || []).forEach((rn, idx) => {
-      if (rn.type !== "hwy" || !inBbox(rn.bbox)) return;
-      const p = coordsToSvgPath(rn.path);
-      if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#e38d3b" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.92" /><path d="\${p}" fill="none" stroke="#fab369" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.96" />\`;
-      const vis = (rn.path || []).map(c => project(c[0], c[1])).filter(pt => pt[0] > -60 && pt[0] < w + 60 && pt[1] > -60 && pt[1] < h + 60);
-      if (vis.length >= 4 && rn.name) {
-        const mid = Math.floor(vis.length / 2), sub = vis.slice(Math.max(0, mid - 8), Math.min(vis.length, mid + 9));
-        let len = 0; for (let k = 1; k < sub.length; k++) len += Math.hypot(sub[k][0] - sub[k - 1][0], sub[k][1] - sub[k - 1][1]);
-        if (len >= 58) {
-          if (sub[sub.length - 1][0] < sub[0][0]) sub.reverse();
-          const pid = "hwy_tp_" + idx;
-          defsHtml += \`<path id="\${pid}" d="\${sub.map((pt, i) => (i ? "L" : "M") + pt[0].toFixed(1) + "," + pt[1].toFixed(1)).join(" ")}" />\`;
-          hwyTextSvg += \`<text class="hwy-curve-text" dy="3.5"><textPath href="#\${pid}" startOffset="50%" text-anchor="middle">\${esc(rn.name)}</textPath></text>\`;
+  if (showRoads && view.scale >= 140) {
+    if (!isDetailZoom) {
+      (ROUTES_DATA.roadNetwork || []).forEach(rn => {
+        if (rn.type !== "hwy" || !inBbox(rn.bbox)) return;
+        const p = coordsToSvgPath(rn.path);
+        if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#dfd2bc" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />\`;
+      });
+    } else {
+      (ROUTES_DATA.railways || []).forEach(rw => { if (inBbox(rw.bbox)) { const p = coordsToSvgPath(rw.coords); if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#b4bec8" stroke-width="1.4" stroke-linecap="round" opacity="0.55" /><path d="\${p}" fill="none" stroke="#fff" stroke-width="0.95" stroke-dasharray="6,6" stroke-linecap="round" opacity="0.78" />\`; } });
+      (ROUTES_DATA.roadNetwork || []).forEach(rn => { if (rn.type === "prov" && inBbox(rn.bbox)) { const p = coordsToSvgPath(rn.path); if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#d6cbb8" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.62" /><path d="\${p}" fill="none" stroke="#fef9c3" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" opacity="0.75" />\`; } });
+      const hwyPlaced = [];
+      (ROUTES_DATA.roadNetwork || []).forEach((rn, idx) => {
+        if (rn.type !== "hwy" || !inBbox(rn.bbox)) return;
+        const p = coordsToSvgPath(rn.path);
+        if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#d4a359" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.68" /><path d="\${p}" fill="none" stroke="#fde68a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.82" />\`;
+        if (view.scale >= 195 && rn.name) {
+          const seg = extractVisibleHwySubpath(rn.path, w, h);
+          if (seg && !hwyPlaced.some(b => Math.hypot(b[0] - seg.mid[0], b[1] - seg.mid[1]) < 82)) {
+            hwyPlaced.push(seg.mid);
+            const pid = "hwy_tp_" + idx;
+            defsHtml += \`<path id="\${pid}" d="\${seg.pts.map((pt, i) => (i ? "L" : "M") + pt[0].toFixed(1) + "," + pt[1].toFixed(1)).join(" ")}" />\`;
+            hwyTextSvg += \`<text class="hwy-curve-text" dy="3"><textPath href="#\${pid}" startOffset="50%" text-anchor="middle">\${esc(rn.name)}</textPath></text>\`;
+          }
         }
-      }
-    });
+      });
+    }
   }
 
   if (showRoutes) {
@@ -612,12 +653,18 @@ function renderMap() {
       placed.push([x, y]); overlayHtml += \`<div class="county-map-label" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(n)}</div>\`;
     });
   }
-  if (showRoads && isDetailZoom) {
+  if (showRoads && view.scale >= 220) {
     const placed = [];
     (ROUTES_DATA.roadNetwork || []).forEach(rn => {
-      if (rn.type !== "prov" || !rn.label_pos) return;
-      const [x, y] = project(rn.label_pos[0], rn.label_pos[1]);
-      if (x < -30 || x > w + 30 || y < -20 || y > h + 20 || placed.some(b => Math.abs(b[0] - x) < 48 && Math.abs(b[1] - y) < 18)) return;
+      if (rn.type !== "prov" || !inBbox(rn.bbox)) return;
+      let pt = rn.label_pos ? project(rn.label_pos[0], rn.label_pos[1]) : null;
+      if (!pt || pt[0] < 10 || pt[0] > w - 10 || pt[1] < 10 || pt[1] > h - 10) {
+        const seg = extractVisibleHwySubpath(rn.path, w, h);
+        pt = seg ? seg.mid : pt;
+      }
+      if (!pt) return;
+      const [x, y] = pt;
+      if (x < -30 || x > w + 30 || y < -20 || y > h + 20 || placed.some(b => Math.abs(b[0] - x) < 52 && Math.abs(b[1] - y) < 20)) return;
       placed.push([x, y]); overlayHtml += \`<div class="prov-code-badge" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(rn.code || rn.name)}</div>\`;
     });
   }

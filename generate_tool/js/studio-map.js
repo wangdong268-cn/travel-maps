@@ -65,6 +65,41 @@
     return props;
   }
 
+  function extractVisibleHwySubpath(pts, projectFn, w, h) {
+    if (!Array.isArray(pts) || pts.length < 2) return null;
+    let bestRun = null, bestLen = 0, cur = [], curLen = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const c = pts[i]; if (!c) continue;
+      const p = projectFn(c[0], c[1]);
+      if (p[0] > -50 && p[0] < w + 50 && p[1] > -50 && p[1] < h + 50) {
+        if (cur.length) curLen += Math.hypot(p[0] - cur[cur.length - 1][0], p[1] - cur[cur.length - 1][1]);
+        cur.push(p);
+      } else if (cur.length) {
+        if (curLen > bestLen) { bestLen = curLen; bestRun = cur; }
+        cur = []; curLen = 0;
+      }
+    }
+    if (curLen > bestLen) { bestLen = curLen; bestRun = cur; }
+    if (!bestRun || bestRun.length < 2 || bestLen < 85) return null;
+    const half = bestLen / 2, winHalf = 75, win = [];
+    let acc = 0;
+    for (let i = 0; i < bestRun.length; i++) {
+      if (i > 0) acc += Math.hypot(bestRun[i][0] - bestRun[i - 1][0], bestRun[i][1] - bestRun[i - 1][1]);
+      if (acc >= half - winHalf && acc <= half + winHalf) win.push(bestRun[i]);
+    }
+    const raw = win.length >= 2 ? win : bestRun;
+    const smooth = [raw[0]];
+    for (let i = 1; i < raw.length - 1; i++) {
+      if (Math.hypot(raw[i][0] - smooth[smooth.length - 1][0], raw[i][1] - smooth[smooth.length - 1][1]) >= 12) smooth.push(raw[i]);
+    }
+    smooth.push(raw[raw.length - 1]);
+    let sLen = 0;
+    for (let i = 1; i < smooth.length; i++) sLen += Math.hypot(smooth[i][0] - smooth[i - 1][0], smooth[i][1] - smooth[i - 1][1]);
+    if (sLen < 85) return null;
+    if (smooth[smooth.length - 1][0] < smooth[0][0]) smooth.reverse();
+    return { pts: smooth, mid: smooth[smooth.length >> 1] };
+  }
+
   function ensurePolyBbox(item, key) {
     if (!item || item.bbox) return item ? item.bbox : null;
     const pts = item[key] || item.path || item.coords || item.ring; if (!Array.isArray(pts) || !pts.length) return null;
@@ -284,19 +319,31 @@
       pickLayer("waterLines").forEach(rv => { if (inBbox(ensurePolyBbox(rv, "coords"))) { const d = coordsToPath(rv.coords); if (d) svg += `<path d="${d}" fill="none" stroke="#93c5fd" stroke-width="${Number(rv.width) || 1.8}" stroke-linecap="round" stroke-linejoin="round" opacity="0.65" />`; } });
       pickLayer("waterPolygons").forEach(wp => { if (inBbox(ensurePolyBbox(wp, "ring"))) svg += `<path d="${ringToPath(wp.ring)}" fill="#bfdbfe" fill-opacity="0.55" stroke="#60a5fa" stroke-width="0.8" />`; });
     }
-    if (showRoads && this.view.scale >= 135) {
-      pickLayer("railways").forEach(rw => { if (inBbox(ensurePolyBbox(rw, "coords"))) { const d = coordsToPath(rw.coords); if (d) svg += `<path d="${d}" fill="none" stroke="#b4bec8" stroke-width="1.6" stroke-linecap="round" opacity="0.65" /><path d="${d}" fill="none" stroke="#fff" stroke-width="1.1" stroke-dasharray="6,6" stroke-linecap="round" opacity="0.85" />`; } });
-      roadNet.forEach(rn => { if (rn.type === "prov" && inBbox(ensurePolyBbox(rn, "path"))) { const d = coordsToPath(rn.path); if (d) svg += `<path d="${d}" fill="none" stroke="#dfc075" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" /><path d="${d}" fill="none" stroke="#fff3a8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.95" />`; } });
-      roadNet.forEach((rn, idx) => {
-        if (rn.type !== "hwy" || !inBbox(ensurePolyBbox(rn, "path"))) return;
-        const d = coordsToPath(rn.path); if (d) svg += `<path d="${d}" fill="none" stroke="#e38d3b" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.92" /><path d="${d}" fill="none" stroke="#fab369" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.96" />`;
-        const vis = (rn.path || []).map(c => this.projectPt(c[0], c[1])).filter(pt => pt[0] > -60 && pt[0] < w + 60 && pt[1] > -60 && pt[1] < h + 60);
-        if (vis.length >= 4 && rn.name) {
-          const mid = Math.floor(vis.length / 2), sub = vis.slice(Math.max(0, mid - 8), Math.min(vis.length, mid + 9));
-          let len = 0; for (let k = 1; k < sub.length; k++) len += Math.hypot(sub[k][0] - sub[k - 1][0], sub[k][1] - sub[k - 1][1]);
-          if (len >= 58) { if (sub[sub.length - 1][0] < sub[0][0]) sub.reverse(); defs += `<path id="s_hwy_${idx}" d="${sub.map((pt, i) => (i ? "L" : "M") + pt[0].toFixed(1) + "," + pt[1].toFixed(1)).join(" ")}" />`; hwySvg += `<text class="s-hwy-text" dy="3.5"><textPath href="#s_hwy_${idx}" startOffset="50%" text-anchor="middle">${esc(rn.name)}</textPath></text>`; }
-        }
-      });
+    if (showRoads && this.view.scale >= 140) {
+      if (!isDetail) {
+        roadNet.forEach(rn => {
+          if (rn.type !== "hwy" || !inBbox(ensurePolyBbox(rn, "path"))) return;
+          const d = coordsToPath(rn.path);
+          if (d) svg += `<path d="${d}" fill="none" stroke="#dfd2bc" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />`;
+        });
+      } else {
+        pickLayer("railways").forEach(rw => { if (inBbox(ensurePolyBbox(rw, "coords"))) { const d = coordsToPath(rw.coords); if (d) svg += `<path d="${d}" fill="none" stroke="#b4bec8" stroke-width="1.4" stroke-linecap="round" opacity="0.55" /><path d="${d}" fill="none" stroke="#fff" stroke-width="0.95" stroke-dasharray="6,6" stroke-linecap="round" opacity="0.78" />`; } });
+        roadNet.forEach(rn => { if (rn.type === "prov" && inBbox(ensurePolyBbox(rn, "path"))) { const d = coordsToPath(rn.path); if (d) svg += `<path d="${d}" fill="none" stroke="#d6cbb8" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.62" /><path d="${d}" fill="none" stroke="#fef9c3" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" opacity="0.75" />`; } });
+        const hwyPlaced = [];
+        roadNet.forEach((rn, idx) => {
+          if (rn.type !== "hwy" || !inBbox(ensurePolyBbox(rn, "path"))) return;
+          const d = coordsToPath(rn.path);
+          if (d) svg += `<path d="${d}" fill="none" stroke="#d4a359" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.68" /><path d="${d}" fill="none" stroke="#fde68a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.82" />`;
+          if (this.view.scale >= 195 && rn.name) {
+            const seg = extractVisibleHwySubpath(rn.path, (lng, lat) => this.projectPt(lng, lat), w, h);
+            if (seg && !hwyPlaced.some(b => Math.hypot(b[0] - seg.mid[0], b[1] - seg.mid[1]) < 82)) {
+              hwyPlaced.push(seg.mid);
+              defs += `<path id="s_hwy_${idx}" d="${seg.pts.map((pt, i) => (i ? "L" : "M") + pt[0].toFixed(1) + "," + pt[1].toFixed(1)).join(" ")}" />`;
+              hwySvg += `<text class="s-hwy-text" dy="3" style="font-size:9.5px;font-weight:700;fill:#475569;stroke:#ffffff;stroke-width:2.6px;paint-order:stroke;letter-spacing:0.8px;"><textPath href="#s_hwy_${idx}" startOffset="50%" text-anchor="middle">${esc(rn.name)}</textPath></text>`;
+            }
+          }
+        });
+      }
     }
 
     if (showRoutes) {
@@ -345,13 +392,19 @@
         }
       });
     }
-    if (showRoads && isDetail) {
+    if (showRoads && this.view.scale >= 220) {
       const placed = [];
       roadNet.forEach(rn => {
-        if (rn.type !== "prov" || !rn.label_pos || !inBbox(rn.bbox)) return;
-        const [x, y] = this.projectPt(rn.label_pos[0], rn.label_pos[1]);
-        if (x >= -30 && x <= w + 30 && y >= -20 && y <= h + 20 && !placed.some(b => Math.abs(b[0] - x) < 48 && Math.abs(b[1] - y) < 18)) {
-          placed.push([x, y]); overlay += `<div class="s-prov-badge" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;">${esc(rn.code || rn.name)}</div>`;
+        if (rn.type !== "prov" || !inBbox(rn.bbox)) return;
+        let pt = rn.label_pos ? this.projectPt(rn.label_pos[0], rn.label_pos[1]) : null;
+        if (!pt || pt[0] < 10 || pt[0] > w - 10 || pt[1] < 10 || pt[1] > h - 10) {
+          const seg = extractVisibleHwySubpath(rn.path, (lng, lat) => this.projectPt(lng, lat), w, h);
+          pt = seg ? seg.mid : pt;
+        }
+        if (!pt) return;
+        const [x, y] = pt;
+        if (x >= -30 && x <= w + 30 && y >= -20 && y <= h + 20 && !placed.some(b => Math.abs(b[0] - x) < 52 && Math.abs(b[1] - y) < 20)) {
+          placed.push([x, y]); overlay += `<div class="s-prov-badge" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:3.5px;background:rgba(254,243,199,0.92);border:1px solid #d97706;color:#92400e;">${esc(rn.code || rn.name)}</div>`;
         }
       });
     }

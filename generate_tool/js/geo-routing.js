@@ -45,7 +45,18 @@
     "沙巴": ["亚庇", "哥打京那巴鲁", "沙巴州"],
     "清迈": ["清迈府", "清迈古城"],
     "暹粒": ["暹粒省", "吴哥窟"],
-    "西贡": ["胡志明市", "胡志明"]
+    "西贡": ["胡志明市", "胡志明"],
+    "矿工纪念馆": ["大同煤矿万人坑遗址纪念馆", "万人坑遗址纪念馆", "矿工纪念馆"],
+    "万人坑": ["大同煤矿万人坑遗址纪念馆"],
+    "玉龙洞": ["玉龙洞（七峰山）", "七峰山玉龙洞", "玉龙洞"],
+    "城墙自行车": ["大同古城墙", "古城墙", "古城墙自行车租赁点", "城墙租车"],
+    "上城墙自行车": ["大同古城墙", "古城墙", "古城墙自行车租赁点", "城墙租车"],
+    "大同古城墙": ["古城墙自行车租赁点", "城墙租车", "古城墙灯展"],
+    "古城墙": ["古城墙自行车租赁点", "城墙租车", "古城墙灯展"],
+    "探洞体验": ["晋华宫国家矿山公园", "井下探秘"],
+    "晋华宫矿山公园": ["晋华宫国家矿山公园", "晋华宫"],
+    "1+1削面": ["1+1面馆"],
+    "恒山门口": ["北岳恒山", "恒山山门", "恒山"]
   };
 
   function validCoord(c) {
@@ -312,7 +323,7 @@
       .trim();
     const qClean = qRaw
       .replace(/[（(][^）)]*[）)]/g, " ")
-      .replace(/(?:门票|票价|人均|房价|住宿|费用)?\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:[*×xX]\s*\d+)?\s*(?:元|人|张|间|晚)?/g, " ")
+      .replace(/(?:(?:门票|票价|人均|房价|住宿|费用)\s*[¥￥]?\s*\d+(?:\.\d+)?(?:\s*[*×xX+]\s*\d+(?:\.\d+)?)*|[¥￥]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:[*×xX]\s*\d+\s*(?:元|人|张|间|晚|日|宿)?|(?:元|人|张|间|晚|日|宿)))(?!\s*[+A-Za-z\u4e00-\u9fa5])/g, " ")
       .replace(/(?:免费|免票|免预约|需预约|门票|套票|联票|必去|打卡|路过|出发|到达)/g, " ")
       .replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g, "$1$2")
       .replace(/\s+/g, " ")
@@ -402,6 +413,13 @@
     if (qNoHotel && qNoHotel.length >= 2 && !expandedTerms.includes(qNoHotel)) expandedTerms.push(qNoHotel);
     const noSpace = qClean.replace(/\s+/g, "");
     if (noSpace && noSpace !== qClean && !expandedTerms.includes(noSpace)) expandedTerms.push(noSpace);
+    for (let c = 0; c < ctxStems.length; c++) {
+      const cs = ctxStems[c];
+      if (cs.length >= 2 && qCleanLower.startsWith(cs.toLowerCase())) {
+        const sub = qClean.slice(cs.length).replace(/^市/, "").trim();
+        if (sub.length >= 2 && !expandedTerms.includes(sub)) expandedTerms.push(sub);
+      }
+    }
     Object.keys(ABBR_SYNONYMS).forEach(k => {
       if (qCleanLower.includes(k.toLowerCase())) {
         ABBR_SYNONYMS[k].forEach(syn => { if (!expandedTerms.includes(syn)) expandedTerms.push(syn); });
@@ -432,10 +450,13 @@
         for (let n = 0; n < allNames.length; n++) {
           const cand = String(allNames[n]);
           const candLower = cand.toLowerCase();
-          const candStem = stripAdminSuffix(cand);
+          const candNoParen = cand.replace(/[（(][^）)]*[）)]/g, "").trim();
+          const candNoParenLower = candNoParen.toLowerCase();
+          const candStem = stripAdminSuffix(candNoParen || cand);
           const candStemLower = candStem.toLowerCase();
-          if (cand === qRaw || cand === term || candLower === qRawLower || candLower === termLower || candStemLower === termLower) {
-            base = Math.max(base, 130 - penalty);
+          if (cand === qRaw || cand === term || candLower === qRawLower || candLower === termLower ||
+              candNoParenLower === termLower || candStemLower === termLower) {
+            base = Math.max(base, 148 - penalty);
           } else if (candLower.startsWith(termLower)) {
             base = Math.max(base, 96 - penalty);
           } else if (wordRe ? wordRe.test(candLower) : candLower.includes(termLower)) {
@@ -465,6 +486,7 @@
         booking_badge: String(p.booking_badge || ""),
         visit_duration: String(p.visit_duration || ""),
         source: "内置离线库",
+        exactPoi: base >= 130,
         score
       });
     }
@@ -502,7 +524,9 @@
         const province = String(props.province || "");
         const city = isCounty ? String(props.city || "") : adminName;
         const district = isCounty ? adminName : "";
-        const score = base + calcContextBoost(ctxStems, province, city, district, adminName);
+        const ctxBoost = calcContextBoost(ctxStems, province, city, district, adminName);
+        if (base < 84 && ctxStems.length > 0 && ctxBoost < 0 && qNoHotel === qClean) continue;
+        const score = base + ctxBoost;
         results.push({
           name: adminName,
           short_name: adminStem,
