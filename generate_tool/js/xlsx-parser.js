@@ -617,19 +617,68 @@
     return s;
   }
 
+  function extractClockTag(rawClause) {
+    const s = String(rawClause || "").trim();
+    let m = /^(?:凌晨|早上?|上午|中午|下午|傍晚|晚上?)?\s*([012]?\d)[.:：]([0-5]\d)(?![\d])/.exec(s);
+    if (m && +m[1] <= 23) return `${String(+m[1]).padStart(2, "0")}:${m[2]}`;
+    m = /^(?:凌晨|早上?|上午|中午|下午|傍晚|晚上?)?\s*([012]?\d)\s*(?:点半|时半)/.exec(s);
+    if (m && +m[1] <= 23) return `${String(+m[1]).padStart(2, "0")}:30`;
+    m = /^(?:凌晨|早上?|上午|中午|下午|傍晚|晚上?)\s*([012]?\d)\s*(?:点|时)?(?![\d+])/.exec(s);
+    if (m && +m[1] <= 23) return `${String(+m[1]).padStart(2, "0")}:00`;
+    m = /^([12]\d)(?=[\u4e00-\u9fa5])/.exec(s);
+    if (m && +m[1] >= 10 && +m[1] <= 23 && !/^[12]\d(?:号|路|街|巷|窟|层|日|天|人|元)/.test(s)) return `${m[1]}:00`;
+    return "";
+  }
+
+  function buildDayRouteTitle(dayRouteSpots, destClean, dayCode) {
+    if (destClean) return destClean;
+    const dedup = [];
+    for (const s of dayRouteSpots) {
+      const nm = String(s.short_name || s.name || "").trim();
+      if (!nm) continue;
+      if (!dedup.length || dedup[dedup.length - 1].nm !== nm) dedup.push({ nm, s });
+    }
+    if (!dedup.length) return dayCode + " 行程";
+    if (dedup.length <= 6) return dedup.map(x => x.nm).join(" → ");
+
+    const keepIdx = new Set([0, dedup.length - 1]);
+    if (dedup.length >= 3) {
+      const pen = dedup[dedup.length - 2].s, last = dedup[dedup.length - 1].s;
+      if (haversineKm(pen.coords, last.coords) >= 25 || last.price_badge === "返程") {
+        keepIdx.add(dedup.length - 2);
+      }
+    }
+    const midPool = [];
+    for (let i = 1; i < dedup.length - 1; i++) {
+      if (keepIdx.has(i)) continue;
+      if (dedup[i].s.category !== "food") midPool.push(i);
+    }
+    const slots = Math.max(1, 6 - keepIdx.size);
+    if (midPool.length <= slots) {
+      midPool.forEach(i => keepIdx.add(i));
+    } else {
+      for (let k = 0; k < slots; k++) {
+        const pick = midPool[Math.round((k * (midPool.length - 1)) / Math.max(1, slots - 1))];
+        keepIdx.add(pick);
+      }
+    }
+    return dedup.filter((_, idx) => keepIdx.has(idx)).map(x => x.nm).join(" → ");
+  }
+
   function detectReturnHomeFromText(itinText, resolver) {
     const s = String(itinText || "").trim();
     if (!s) return null;
     const clauses = s.split(/[-—–→➔;；,，、\n]+/).map(x => x.trim()).filter(Boolean);
     if (!clauses.length) return null;
     const lastRaw = clauses[clauses.length - 1];
+    const timeTag = extractClockTag(lastRaw);
     const lastClean = stripLeadingClockTime(lastRaw);
     let m = /^([\u4e00-\u9fa5]{2,4})家$/.exec(lastClean);
     if (m) {
       const city = CITY_ALIASES[m[1]] || m[1];
       if (KNOWN_CITY_NAMES.includes(city)) {
         const hit = resolver.searchOne(city, [city], null, false);
-        if (hit) return { city, dispName: lastClean, rawClause: lastRaw, hit };
+        if (hit) return { city, dispName: lastClean, rawClause: lastRaw, timeTag, hit };
       }
     }
     m = /^(?:返回|回)(京|津|沪|[\u4e00-\u9fa5]{2,4})(?:家)?$/.exec(lastClean) || /^返(京|津|沪)$/.exec(lastClean);
@@ -637,7 +686,7 @@
       const city = CITY_ALIASES[m[1]] || m[1];
       if (KNOWN_CITY_NAMES.includes(city)) {
         const hit = resolver.searchOne(city, [city], null, false);
-        if (hit) return { city, dispName: `${city}（返程）`, rawClause: lastRaw, hit };
+        if (hit) return { city, dispName: `${city}（返程）`, rawClause: lastRaw, timeTag, hit };
       }
     }
     return null;
@@ -760,7 +809,8 @@
         ? (flightCodeM ? flightCodeM[1].toUpperCase() : "")
         : (mode === "train" ? ((trainCodeM || /\b([GDZKT]\d{1,4})\b/i.exec(cleanTrans))?.[1]?.toUpperCase() || "") : "");
 
-      let daySpend = 0;
+      let daySpend = 0, dayCarSpend = 0;
+      const dayCarNotes = [];
       const addCost = (k, amt) => { if (amt > 0 && Number.isFinite(amt)) { catTotals[k] = Number((catTotals[k] + amt).toFixed(2)); daySpend = Number((daySpend + amt).toFixed(2)); } };
 
       const spotCells = [], foodCells = [], hotelCells = [];
@@ -776,8 +826,16 @@
               let hint = "";
               for (let k = ci - 1; k >= 0; k--) if (cols[k].cat === col.cat && cols[k].role === "name") { hint = cellStr(grid, r, cols[k].c); break; }
               if ((col.cat === "trans" || col.cat === "other") && /机票|飞机|动卧|高铁|动车|\b[GDZKT]\d{2,4}\b/i.test(hint)) addCost("大交通", amt);
-              else addCost(col.cat === "big_trans" ? "大交通" : (col.cat === "car" || col.cat === "trans") ? "当地交通/车辆"
-                : col.cat === "hotel" ? "住宿" : col.cat === "food" ? "餐饮" : col.cat === "ticket" ? "门票" : "其他", amt);
+              else {
+                const catName = col.cat === "big_trans" ? "大交通" : (col.cat === "car" || col.cat === "trans") ? "当地交通/车辆"
+                  : col.cat === "hotel" ? "住宿" : col.cat === "food" ? "餐饮" : col.cat === "ticket" ? "门票" : "其他";
+                addCost(catName, amt);
+                if (catName === "当地交通/车辆") {
+                  dayCarSpend = Number((dayCarSpend + amt).toFixed(2));
+                  const lbl = hint || (!/^(?:价格|金额|费用|花费)$/.test(col.sub || "") ? col.sub : "") || "加油/车费";
+                  dayCarNotes.push(`${lbl} ¥${amt}`);
+                }
+              }
             }
           } else if (col.role === "name") {
             let cost = 0;
@@ -824,6 +882,7 @@
         return item;
       };
 
+      const timelineItems = [];
       const useCorridorHubs = Boolean(destClean) || (corridorHits.length >= 2 && (mode === "flight" || mode === "train"));
       if (useCorridorHubs && corridorHits.length >= 2) {
         const dep = corridorHits[0], hubName = (mode === "train" && !dep.name.endsWith("站")) ? (dep.name + "站") : dep.name;
@@ -831,7 +890,16 @@
       } else if (dIdx === 0 && !destClean && tripHomeInfo && itinTexts.length > 0 &&
         /^(?:凌晨|早上?|上午|中午|下午|晚上?)?\s*(?:\d{1,2}[.:：]\d{1,2}|\d{1,2}\s*点半?)?\s*出发(?:[,，、\s-—]|$)/.test(itinTexts[0].trim())) {
         const hh = tripHomeInfo.hit;
-        pushSpot({ _isHub: true, category: "scenic", is_hotel: false, color_tag: "core", name: tripHomeInfo.city, short_name: tripHomeInfo.city.slice(0, 12), province: hh.province || "", city: hh.city || tripHomeInfo.city, coords: hh.coords, price_badge: "出发", intro: `${g.dayCode} 从${tripHomeInfo.city}出发` }, -1000);
+        const depClock = extractClockTag(itinTexts[0]);
+        if (depClock) timelineItems.push(`${depClock} ${tripHomeInfo.city}出发`);
+        pushSpot({
+          _isHub: true, category: "city", is_hotel: false, color_tag: "core",
+          name: `${tripHomeInfo.city} · 出发`, short_name: `${tripHomeInfo.city}出发`,
+          province: hh.province || "", city: hh.city || tripHomeInfo.city, coords: hh.coords,
+          visit_duration: depClock ? `${depClock} 出发` : "出发点",
+          price_badge: "出发",
+          intro: `${g.dayCode} ${depClock ? depClock + " " : ""}从${tripHomeInfo.city}自驾出发${dayCarSpend > 0 ? `（当日车辆/加油 ¥${dayCarSpend}）` : ""}。`
+        }, -1000);
       }
 
       const transDocNote = (useCorridorHubs && corridorHits.length >= 2) ? (mode === "flight" ? "直飞航班" : (mode === "train" ? "高铁动车" : "")) : "";
@@ -842,9 +910,14 @@
         const trimmedRaw = rawTok.trim();
         if (!trimmedRaw) continue;
         if (dayReturnHome && trimmedRaw === dayReturnHome.rawClause) continue;
+        const clockTag = extractClockTag(trimmedRaw);
         const info = extractSpotTokenInfo(trimmedRaw, searchCtxCities);
         const tok = info.name;
-        if (!tok || rawCities.includes(tok)) continue;
+        if (!tok || rawCities.includes(tok)) {
+          const bareAct = stripLeadingClockTime(trimmedRaw);
+          if (clockTag && /出石窟|抵达|到达/.test(bareAct) && !timelineItems.some(t => t.startsWith(clockTag))) timelineItems.push(`${clockTag} ${bareAct}`);
+          continue;
+        }
         if (dayReturnHome && tok === dayReturnHome.dispName) continue;
         const hit = resolver.searchOne(tok, searchCtxCities, corridorCoords, false);
         if (hit) {
@@ -852,10 +925,12 @@
           const disp = useMatchedKey ? hit.matchedKey : tok;
           const isTransitHub = /^(?!旧火车站).*(?:机场|航站楼|高铁站|火车站|动车站|客运站|[东西南北]站)$/.test(disp);
           const ord = findItinOrder(trimmedRaw, info.rawAlias, disp, tok);
+          if (clockTag) timelineItems.push(`${clockTag} ${disp}`);
           const beforeLen = daySpots.length;
           pushSpot({
             category: "scenic", is_hotel: false, color_tag: isTransitHub ? "core" : "green", name: disp, short_name: disp.slice(0, 12),
             province: hit.province || "", city: hit.city || searchCtxCities[0] || "", coords: hit.coords,
+            visit_duration: clockTag ? `${clockTag} 到达` : "",
             price_badge: "打卡", doc_note: info.detailNote || (daySpots.length === 1 ? transDocNote : ""),
             intro: hit.intro || `${g.dayCode} 行程节点`
           }, ord >= 0 ? ord : (15000 + (++insertCounter)));
@@ -1000,11 +1075,16 @@
       // 5) Final return-home stop (e.g. "北京家") or intercity arrival hub
       if (dayReturnHome) {
         const hh = dayReturnHome.hit;
+        const arrClock = dayReturnHome.timeTag || "";
+        if (arrClock) timelineItems.push(`${arrClock} 返程抵${dayReturnHome.city}`);
         pushSpot({
-          _isHub: true, category: "scenic", is_hotel: false, color_tag: "core",
+          _isHub: true, category: "city", is_hotel: false, color_tag: "core",
           name: dayReturnHome.dispName, short_name: dayReturnHome.dispName.slice(0, 12),
           province: hh.province || "", city: hh.city || dayReturnHome.city, coords: hh.coords,
-          price_badge: "返程", intro: `${g.dayCode} 返程回到${dayReturnHome.city}`
+          visit_duration: arrClock ? `${arrClock} 返程到家` : "返程终点",
+          price_badge: "返程",
+          doc_note: [arrClock ? `${arrClock} 抵达${dayReturnHome.dispName}` : "", dayCarNotes.join("、")].filter(Boolean).join(" · "),
+          intro: `${g.dayCode} 返程终点：结束当地游览后沿城际高速返程${arrClock ? `，${arrClock} 抵达${dayReturnHome.dispName}` : `回到${dayReturnHome.city}`}${dayCarSpend > 0 ? `（当日加油/通行 ¥${dayCarSpend}）` : ""}。`
         }, 40000 + (++insertCounter));
       } else if ((useCorridorHubs && corridorHits.length >= 2 && !dayHasHotel) || daySpots.length === 0) {
         if (daySpots.length === 0 && corridorHits.length >= 2) {
@@ -1044,7 +1124,10 @@
       let km = 0;
       for (let i = 1; i < poly.length; i++) km += haversineKm(poly[i - 1], poly[i]) * (mode === "drive" ? 1.25 : 1.05);
       km = Math.round(km);
-      const routeTitle = destClean || dayRouteSpots.map(s => s.short_name).slice(0, 4).join(" → ") || (g.dayCode + " 行程");
+      const routeTitle = buildDayRouteTitle(dayRouteSpots, destClean, g.dayCode);
+      const summaryParts = [];
+      if (timelineItems.length >= 2) summaryParts.push(`🕒 时间节点：${timelineItems.slice(0, 6).join(" → ")}`);
+      if (dayCarNotes.length) summaryParts.push(`⛽ 车辆/停车：${dayCarNotes.join(" · ")}`);
 
       days.push({
         id: g.dayCode + "_MAIN", day: g.dayCode, date_note: g.dateLabel || "",
@@ -1056,7 +1139,9 @@
         total_km: km > 0 ? `约 ${km} km` : "", normal_time: km > 0 && mode === "drive" ? `约 ${(km / 75).toFixed(1)}h` : "",
         festival_time: km > 0 && mode === "drive" ? `节假日约 ${(km / 60).toFixed(1)}h` : "",
         highway_path: (hasDestColumn && rawCities.length >= 2) ? `${rawCities[0]} ➔ ${rawCities[rawCities.length - 1]}` : "",
-        route_order_desc: dayRouteSpots.map(s => s.short_name).join(" → "), spot_ids: dayRouteSpots.map(s => s.id), paths: poly.length >= 2 ? [poly] : []
+        route_order_desc: dayRouteSpots.map(s => s.short_name).join(" → "),
+        congestion_summary: summaryParts.join(" ｜ "),
+        spot_ids: dayRouteSpots.map(s => s.id), paths: poly.length >= 2 ? [poly] : []
       });
       if (daySpend > 0) dailyExpenses.push({ day: g.dayCode, date: g.dateLabel, route: routeTitle, amount: daySpend });
     });
@@ -1116,6 +1201,22 @@
     const project = importer?.normalizeProject ? importer.normalizeProject(rawProject) : rawProject;
     if (engine?.rebuildAllRoutesOfflineSync) {
       try { engine.rebuildAllRoutesOfflineSync(project, 20); } catch (_) { /* keep fallback */ }
+    }
+    if (Array.isArray(project.segmentsOver20km) && project.segmentsOver20km.length) {
+      const spByName = new Map();
+      (project.spots || []).forEach(s => { spByName.set(`${s.day}:${s.short_name || s.name}`, s); });
+      project.segmentsOver20km.forEach(seg => {
+        const sFrom = spByName.get(`${seg.day}:${seg.from}`), sTo = spByName.get(`${seg.day}:${seg.to}`);
+        if (sTo && sTo.price_badge === "返程" && seg.distance_km >= 60) {
+          const tFrom = sFrom?.visit_duration ? sFrom.visit_duration.replace(/\s*(?:到达|游览)$/, "") + " 后" : "";
+          const tTo = sTo.visit_duration ? "，" + sTo.visit_duration : "";
+          seg.bottleneck_note = `返程主干道：从${seg.from}${tFrom}沿 ${seg.road_name} 返程回${seg.to}（约 ${seg.distance_km}km${tTo}）`;
+          sTo.intro = `${seg.day} 返程路段：从${seg.from}${tFrom}出发，经 ${seg.road_name} 行驶约 ${seg.distance_km}km（平日 ${seg.normal_time}）${tTo}。`;
+        } else if (sFrom && sFrom.price_badge === "出发" && seg.distance_km >= 60) {
+          const tDep = sFrom.visit_duration && /\d/.test(sFrom.visit_duration) ? sFrom.visit_duration + "，" : "";
+          seg.bottleneck_note = `去程主干道：${tDep}经 ${seg.road_name} 直达${seg.to}（约 ${seg.distance_km}km）`;
+        }
+      });
     }
 
     const stats = resolver.getStats();

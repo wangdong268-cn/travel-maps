@@ -491,18 +491,29 @@
           if (dr && (dr.transport_mode === "flight" || dr.transport_mode === "train" || dr.dash)) return false;
           return /^[GS]\d/i.test(String(seg.road_name || "").trim());
         }).slice().sort((a, b) => (Number(b.distance_km) || 0) - (Number(a.distance_km) || 0));
-        for (let i = 0; i < candSegs.length && hwyLblPlaced.length < 3; i++) {
-          const seg = candSegs[i], mid = isValidCoord(seg.mid_coords) ? seg.mid_coords : polylineMidCoord([seg.path]);
-          if (!isValidCoord(mid)) continue;
-          const rawFirst = String(seg.road_name || "").split(/\s*(?:→|->|\/|,|，)\s*/)[0].trim();
-          if (!/^[GS]\d/i.test(rawFirst)) continue;
-          const lbl = rawFirst.replace(/^([GS]\d{1,4})(?=[\u4e00-\u9fa5])/, "$1 ");
+        const candItems = [];
+        candSegs.forEach(seg => {
+          const dr = days.find(r => r.day === seg.day && this._isRouteVisible(r));
+          const clr = (dr && dr.color) || "#0369a1";
+          const parts = String(seg.road_name || "").split(/\s*(?:→|->|\/|,|，)\s*/).map(s => s.trim()).filter(s => /^[GS]\d/i.test(s));
+          const pth = Array.isArray(seg.path) ? seg.path : [];
+          if (Number(seg.distance_km) >= 150 && parts.length >= 2 && pth.length >= 8) {
+            candItems.push({ raw: parts[0], pt: pth[Math.floor(pth.length * 0.28)], clr });
+            candItems.push({ raw: parts[parts.length - 1], pt: pth[Math.floor(pth.length * 0.74)], clr });
+          } else if (parts.length >= 1) {
+            candItems.push({ raw: parts[0], pt: isValidCoord(seg.mid_coords) ? seg.mid_coords : polylineMidCoord([pth]), clr });
+          }
+        });
+        for (let i = 0; i < candItems.length && hwyLblPlaced.length < 5; i++) {
+          const it = candItems[i];
+          if (!isValidCoord(it.pt)) continue;
+          const lbl = it.raw.replace(/^([GS]\d{1,4})(?=[\u4e00-\u9fa5])/, "$1 ");
           if (seenHwyLbl.has(lbl)) continue;
-          const [x, y] = this.projectPt(mid[0], mid[1]);
+          const [x, y] = this.projectPt(it.pt[0], it.pt[1]);
           if (x < 24 || x > w - 24 || y < 16 || y > h - 16) continue;
-          if (hwyLblPlaced.some(b => Math.abs(b[0] - x) < 95 && Math.abs(b[1] - y) < 26)) continue;
+          if (hwyLblPlaced.some(b => Math.abs(b[0] - x) < 92 && Math.abs(b[1] - y) < 24)) continue;
           hwyLblPlaced.push([x, y]); seenHwyLbl.add(lbl);
-          overlay += `<div class="s-route-hwy-label" style="position:absolute;left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;transform:translate(-50%,-50%);font-size:10px;font-weight:800;color:#0369a1;text-shadow:0 0 3px #fff,0 0 3px #fff,0 1px 2px #fff;letter-spacing:0.3px;white-space:nowrap;z-index:5;pointer-events:none;">${esc(lbl)}</div>`;
+          overlay += `<div class="s-route-hwy-label" style="position:absolute;left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;transform:translate(-50%,-50%);font-size:10px;font-weight:800;color:${esc(it.clr)};text-shadow:0 0 3px #fff,0 0 3px #fff,0 1px 2px #fff;letter-spacing:0.3px;white-space:nowrap;z-index:5;pointer-events:none;">${esc(lbl)}</div>`;
         }
       }
     }
