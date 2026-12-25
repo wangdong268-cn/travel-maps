@@ -890,10 +890,175 @@
     || (typeof window !== "undefined" && window.__PRESET_ANHUI_RAW)
     || tryRequire("./presets-anhui.js");
 
+  function createEuroAlpsPreset() {
+    const proj = {
+      meta: {
+        id: "preset_euro_alps",
+        title: "法瑞意·阿尔卑斯与水城7日跨洲自驾攻略地图",
+        brandTitle: "🌍 法瑞意·阿尔卑斯雪山与水城7日跨洲游",
+        subtitle: "同日✈️洲际直飞+🚄欧铁+⛴️威尼斯轮渡+🚗自驾混合线型 · 欧元/瑞郎多币种账单",
+        seasonTag: "欧洲跨国自驾&铁道",
+        startDate: "2027-06-05",
+        endDate: "2027-06-11",
+        travelers: "2大1小 · 欧铁+租车自驾",
+        defaultFilter: "CORE",
+        enableBranches: false,
+        sidebarTabs: [
+          { id: "tab_1", type: "daily", label: "📍每日行程" },
+          { id: "tab_2", type: "expenses", label: "💱多币种账单" },
+          { id: "tab_3", type: "tickets", label: "🎫预约抢票" },
+          { id: "tab_4", type: "all_spots", label: "📍全部地点" }
+        ],
+        ticketAlarmBanner: {
+          enabled: true,
+          title: "⏰ 欧洲核心场馆行前预约提醒",
+          items: [
+            "提前30天 👉 卢浮宫官网分时预约（周二闭馆）& 埃菲尔铁塔电梯登顶票",
+            "提前45天 👉 罗马斗兽场地下层实名抢票 & 梵蒂冈博物馆免排队通道"
+          ]
+        }
+      },
+      spots: [
+        { id: "EU_D1_1", day: "D1", category: "city", color_tag: "core", name: "北京首都国际机场(PEK)", short_name: "北京首都机场", province: "北京市", city: "北京市", district: "顺义区", coords: [116.5975, 40.0799], visit_duration: "出发", price_badge: "出发", booking_badge: "提前3h值机", intro: "搭乘国航 CA933 洲际宽体客机直飞巴黎戴高乐机场。" },
+        { id: "EU_D1_2", day: "D1", category: "hub", color_tag: "core", name: "巴黎夏尔·戴高乐国际机场(CDG)", short_name: "戴高乐机场", province: "法国", city: "法国", district: "鲁瓦西", coords: [2.5479, 49.0097], visit_duration: "落地提车", price_badge: "CDG", booking_badge: "提车点", intro: "落地巴黎戴高乐机场，专车接机或提车前往巴黎市区。" },
+        { id: "EU_D1_3", day: "D1", category: "scenic", color_tag: "green", name: "巴黎埃菲尔铁塔", short_name: "埃菲尔铁塔", province: "法国", city: "法国", district: "巴黎第七区", coords: [2.2945, 48.8584], visit_duration: "2h", is_paid: true, price_badge: "€29.4", need_booking: true, booking_badge: "官网预约", intro: "塞纳河畔战神广场330米镂空铁塔，傍晚整点闪烁钻石灯光。" },
+        { id: "EU_D1_4", day: "D1", category: "stay", is_hotel: true, color_tag: "hotel", stay_tag: "🏨 D1-D2连住", name: "巴黎歌剧院精品酒店", short_name: "巴黎歌剧院酒店", province: "法国", city: "法国", district: "巴黎第九区", coords: [2.3319, 48.8719], visit_duration: "连住2晚", is_paid: true, price_badge: "€260/晚", booking_badge: "酒店已订妥", intro: "紧邻加尼叶歌剧院与老佛爷百货，步行可达卢浮宫。" },
+        { id: "EU_D2_1", day: "D2", category: "museum", color_tag: "green", name: "卢浮宫博物馆", short_name: "卢浮宫", province: "法国", city: "法国", district: "巴黎第一区", coords: [2.3376, 48.8606], visit_duration: "3.5h", is_paid: true, price_badge: "€22", need_booking: true, booking_badge: "必须分时预约", intro: "世界四大博物馆之首，镇馆三宝蒙娜丽莎、断臂维纳斯与胜利女神。" },
+        { id: "EU_D2_2", day: "D2", category: "scenic", color_tag: "green", name: "巴黎凯旋门 · 香榭丽舍大街", short_name: "巴黎凯旋门", province: "法国", city: "法国", district: "巴黎第八区", coords: [2.2950, 48.8738], visit_duration: "2h", is_paid: true, price_badge: "€16", booking_badge: "线上购票", intro: "星形广场12条大道放射中心，登顶俯瞰香街与铁塔轴线。" },
+        { id: "EU_D3_1", day: "D3", category: "hub", color_tag: "core", name: "巴黎里昂火车站", short_name: "巴黎里昂站", province: "法国", city: "法国", district: "巴黎第十二区", coords: [2.3735, 48.8448], visit_duration: "高铁出发", price_badge: "TGV9211", booking_badge: "电子票", intro: "搭乘 TGV Lyria 双层跨国高铁4小时直抵瑞士苏黎世。" },
+        { id: "EU_D3_2", day: "D3", category: "hub", color_tag: "core", name: "苏黎世中央车站(租车提车)", short_name: "苏黎世站", province: "瑞士", city: "瑞士", district: "苏黎世", coords: [8.5402, 47.3782], visit_duration: "提车自驾", price_badge: "提车点", booking_badge: "已订SUV", intro: "出站即班霍夫大街，在此提取自驾车开启瑞士阿尔卑斯与意大利自驾之旅。" },
+        { id: "EU_D3_3", day: "D3", category: "ancient", color_tag: "green", name: "卢塞恩卡佩尔廊桥 · 琉森湖", short_name: "卢塞恩廊桥", province: "瑞士", city: "瑞士", district: "卢塞恩", coords: [8.3075, 47.0516], visit_duration: "2h", price_badge: "免费", booking_badge: "免预约", intro: "14世纪欧洲最古老木制鲜花廊桥与天鹅湖畔。" },
+        { id: "EU_D3_4", day: "D3", category: "stay", is_hotel: true, color_tag: "hotel", stay_tag: "🏨 D3-D4连住", name: "因特拉肯雪山景观酒店", short_name: "因特拉肯酒店", province: "瑞士", city: "瑞士", district: "因特拉肯", coords: [7.8590, 46.6863], visit_duration: "连住2晚", is_paid: true, price_badge: "CHF 280/晚", booking_badge: "酒店已订妥", intro: "位于图恩湖与布里恩茨湖之间，推窗直视艾格峰与少女峰。" },
+        { id: "EU_D4_1", day: "D4", category: "scenic", color_tag: "green", name: "少女峰欧洲屋脊(Jungfraujoch)", short_name: "少女峰", province: "瑞士", city: "瑞士", district: "伯尔尼高地", coords: [7.9854, 46.5475], visit_duration: "5h", is_paid: true, price_badge: "CHF 210", need_booking: true, booking_badge: "登山火车票", intro: "乘艾格快线缆车与百年齿轮火车登上海拔3454米阿莱奇冰川观景台。" },
+        { id: "EU_D5_1", day: "D5", category: "scenic", color_tag: "green", name: "米兰大教堂(Duomo)", short_name: "米兰大教堂", province: "意大利", city: "意大利", district: "伦巴第", coords: [9.1919, 45.4641], visit_duration: "2h", is_paid: true, price_badge: "€20", booking_badge: "提前购票", intro: "翻越阿尔卑斯山进入意大利伦巴第，打卡纯白大理石哥特尖塔群。" },
+        { id: "EU_D5_2", day: "D5", category: "hub", color_tag: "core", name: "威尼斯主岛罗马广场码头", short_name: "威尼斯码头", province: "意大利", city: "意大利", district: "威尼托", coords: [12.3184, 45.4381], visit_duration: "停车换船", price_badge: "€9.5", booking_badge: "现场买船票", intro: "自驾车停放主岛入口车库，换乘威尼斯大运河1号线水上巴士轮渡入城。" },
+        { id: "EU_D5_3", day: "D5", category: "ancient", color_tag: "green", name: "威尼斯圣马可广场 · 叹息桥", short_name: "圣马可广场", province: "意大利", city: "意大利", district: "威尼托", coords: [12.3388, 45.4342], visit_duration: "3h", price_badge: "免费", booking_badge: "免预约", intro: "亚得里亚海百岛水城中心，乘贡多拉穿梭水巷。" },
+        { id: "EU_D6_1", day: "D6", category: "ancient", color_tag: "green", name: "佛罗伦萨圣母百花大教堂", short_name: "百花大教堂", province: "意大利", city: "意大利", district: "托斯卡纳", coords: [11.2560, 43.7731], visit_duration: "3h", is_paid: true, price_badge: "€30", need_booking: true, booking_badge: "穹顶需预约", intro: "穿越亚平宁山脉抵达文艺复兴摇篮翡冷翠，顺游老桥与米开朗基罗广场。" },
+        { id: "EU_D6_2", day: "D6", category: "stay", is_hotel: true, color_tag: "hotel", stay_tag: "🏨 D6已订酒店", name: "佛罗伦萨阿诺河古迹酒店", short_name: "佛罗伦萨酒店", province: "意大利", city: "意大利", district: "托斯卡纳", coords: [11.2531, 43.7687], visit_duration: "1晚", is_paid: true, price_badge: "€230/晚", booking_badge: "酒店已订妥", intro: "毗邻阿诺河老桥，托斯卡纳T骨牛排名店步行可达。" },
+        { id: "EU_D7_1", day: "D7", category: "ancient", color_tag: "green", name: "罗马斗兽场 · 君士坦丁凯旋门", short_name: "罗马斗兽场", province: "意大利", city: "意大利", district: "拉齐奥", coords: [12.4922, 41.8902], visit_duration: "2.5h", is_paid: true, price_badge: "€18", need_booking: true, booking_badge: "实名抢票", intro: "古罗马帝国永恒之城象征。" },
+        { id: "EU_D7_2", day: "D7", category: "museum", color_tag: "green", name: "梵蒂冈圣彼得大教堂", short_name: "梵蒂冈大教堂", province: "意大利", city: "意大利", district: "梵蒂冈", coords: [12.4539, 41.9022], visit_duration: "2.5h", price_badge: "€20", need_booking: true, booking_badge: "提前预约", intro: "文艺复兴建筑与米开朗基罗艺术巅峰。" },
+        { id: "EU_D7_3", day: "D7", category: "hub", color_tag: "core", name: "罗马菲乌米奇诺国际机场(FCO)", short_name: "罗马机场", province: "意大利", city: "意大利", district: "菲乌米奇诺", coords: [12.2508, 41.8003], visit_duration: "机场还车", price_badge: "CA940返京", booking_badge: "办退税", intro: "机场异地还车、办理欧盟购物退税后搭乘 CA940 直飞返回北京。" }
+      ],
+      days: [
+        {
+          id: "EU_D1_MAIN", day: "D1", date_note: "6.5 周六", day_title: "D1 (6.5 周六)",
+          name: "北京首都 ✈️ CA933 直飞巴黎 → 🚗 埃菲尔铁塔 → 🏨巴黎歌剧院酒店",
+          branch: "MAIN", color: "#0284c7", transport_mode: "drive",
+          spot_ids: ["EU_D1_1", "EU_D1_2", "EU_D1_3", "EU_D1_4"],
+          leg_modes: [
+            { from_id: "EU_D1_1", to_id: "EU_D1_2", mode: "flight", transport_no: "CA933" },
+            { from_id: "EU_D1_2", to_id: "EU_D1_3", mode: "drive", transport_no: "" },
+            { from_id: "EU_D1_3", to_id: "EU_D1_4", mode: "drive", transport_no: "" }
+          ]
+        },
+        {
+          id: "EU_D2_MAIN", day: "D2", date_note: "6.6 周日", day_title: "D2 (6.6 周日)",
+          name: "巴黎经典巡礼：卢浮宫博物馆 → 香榭丽舍与凯旋门 → 🏨巴黎歌剧院酒店",
+          branch: "MAIN", color: "#2563eb", transport_mode: "drive",
+          spot_ids: ["EU_D1_4", "EU_D2_1", "EU_D2_2", "EU_D1_4"]
+        },
+        {
+          id: "EU_D3_MAIN", day: "D3", date_note: "6.7 周一", day_title: "D3 (6.7 周一)",
+          name: "巴黎里昂站 🚄 TGV9211 赴苏黎世 → 🚗 提车自驾卢塞恩廊桥 → 🏨因特拉肯",
+          branch: "MAIN", color: "#059669", transport_mode: "drive",
+          spot_ids: ["EU_D1_4", "EU_D3_1", "EU_D3_2", "EU_D3_3", "EU_D3_4"],
+          leg_modes: [
+            { from_id: "EU_D1_4", to_id: "EU_D3_1", mode: "drive", transport_no: "" },
+            { from_id: "EU_D3_1", to_id: "EU_D3_2", mode: "train", transport_no: "TGV9211" },
+            { from_id: "EU_D3_2", to_id: "EU_D3_3", mode: "drive", transport_no: "" },
+            { from_id: "EU_D3_3", to_id: "EU_D3_4", mode: "drive", transport_no: "" }
+          ]
+        },
+        {
+          id: "EU_D4_MAIN", day: "D4", date_note: "6.8 周二", day_title: "D4 (6.8 周二)",
+          name: "阿尔卑斯巅峰：因特拉肯 → 🚄 齿轮火车登顶少女峰 → 🏨因特拉肯",
+          branch: "MAIN", color: "#0d9488", transport_mode: "train", transport_no: "少女峰齿轮专列",
+          spot_ids: ["EU_D3_4", "EU_D4_1", "EU_D3_4"]
+        },
+        {
+          id: "EU_D5_MAIN", day: "D5", date_note: "6.9 周三", day_title: "D5 (6.9 周三)",
+          name: "跨阿尔卑斯自驾米兰大教堂 → 威尼斯码头 ⛴️ 水上轮渡游圣马可广场",
+          branch: "MAIN", color: "#4f46e5", transport_mode: "drive",
+          spot_ids: ["EU_D3_4", "EU_D5_1", "EU_D5_2", "EU_D5_3"],
+          leg_modes: [
+            { from_id: "EU_D3_4", to_id: "EU_D5_1", mode: "drive", transport_no: "" },
+            { from_id: "EU_D5_1", to_id: "EU_D5_2", mode: "drive", transport_no: "" },
+            { from_id: "EU_D5_2", to_id: "EU_D5_3", mode: "ferry", transport_no: "水上巴士1号线" }
+          ]
+        },
+        {
+          id: "EU_D6_MAIN", day: "D6", date_note: "6.10 周四", day_title: "D6 (6.10 周四)",
+          name: "水城威尼斯 → 托斯卡纳阳光公路 → 佛罗伦萨百花大教堂 → 🏨阿诺河酒店",
+          branch: "MAIN", color: "#d97706", transport_mode: "drive",
+          spot_ids: ["EU_D5_3", "EU_D5_2", "EU_D6_1", "EU_D6_2"],
+          leg_modes: [
+            { from_id: "EU_D5_3", to_id: "EU_D5_2", mode: "ferry", transport_no: "水上巴士" },
+            { from_id: "EU_D5_2", to_id: "EU_D6_1", mode: "drive", transport_no: "" },
+            { from_id: "EU_D6_1", to_id: "EU_D6_2", mode: "drive", transport_no: "" }
+          ]
+        },
+        {
+          id: "EU_D7_MAIN", day: "D7", date_note: "6.11 周五", day_title: "D7 (6.11 周五)",
+          name: "佛罗伦萨 → 罗马斗兽场 & 梵蒂冈 → 罗马机场 ✈️ CA940 飞返北京",
+          branch: "MAIN", color: "#db2777", transport_mode: "drive",
+          spot_ids: ["EU_D6_2", "EU_D7_1", "EU_D7_2", "EU_D7_3", "EU_D1_1"],
+          leg_modes: [
+            { from_id: "EU_D6_2", to_id: "EU_D7_1", mode: "drive", transport_no: "" },
+            { from_id: "EU_D7_1", to_id: "EU_D7_2", mode: "drive", transport_no: "" },
+            { from_id: "EU_D7_2", to_id: "EU_D7_3", mode: "drive", transport_no: "" },
+            { from_id: "EU_D7_3", to_id: "EU_D1_1", mode: "flight", transport_no: "CA940" }
+          ]
+        }
+      ],
+      ticketGuide: [
+        { id: "EU_TG1", spot_id: "EU_D2_1", urgent: true, day: "D2", name: "卢浮宫博物馆", price: "€22", adult: "€22 (18岁以下免费)", release_rule: "提前30天官网开放分时预约", channel: "ticket.louvre.fr" },
+        { id: "EU_TG2", spot_id: "EU_D7_1", urgent: true, day: "D7", name: "罗马斗兽场", price: "€18", adult: "€18 含古罗马广场帕拉蒂尼山", release_rule: "提前30天按场次实名放票", channel: "ticketing.colosseo.it" }
+      ],
+      segmentsOver20km: [],
+      congestionPoints: [],
+      tips: [
+        { id: "EU_T1", num: "01", title: "意大利 ZTL 历史禁行区防罚单", content: "佛罗伦萨、罗马、比萨等老城核心设有 ZTL 摄像头限行区，自驾务必导航至外围公共车库或提前让酒店报备车牌。" },
+        { id: "EU_T2", num: "02", title: "瑞士高速年票贴纸 (Vignette)", content: "从苏黎世提车通常已含瑞士高速电子年票（CHF 40），跨境进入意大利走 A9 高速时注意切换人工/刷卡收费通道。" }
+      ],
+      expenses: {
+        enabled: true,
+        panelTitle: "法瑞意跨国多币种预算总览",
+        label: "TOTAL · 折合人民币总计",
+        baseCurrency: "CNY",
+        fxRates: { EUR: 7.85, CHF: 8.15 },
+        total: 39186,
+        currencyUnit: "元",
+        note: "7天6晚 · 含人民币机票 + 欧元(EUR) + 瑞士法郎(CHF)自动折算",
+        categories: [
+          { name: "洲际往返机票", currency: "CNY", origAmount: 16800, amount: 16800, color: "#7c3aed" },
+          { name: "法意酒店与租车", currency: "EUR", origAmount: 1420, amount: 11147, color: "#4338ca" },
+          { name: "瑞士住宿与少女峰", currency: "CHF", origAmount: 980, amount: 7987, color: "#059669" },
+          { name: "欧铁与当地餐饮门票", currency: "EUR", origAmount: 414.27, amount: 3252, color: "#d97706" }
+        ],
+        daily: [
+          { day: "D1", date: "6.5", route: "北京 ✈️ 巴黎 · 铁塔与酒店", currency: "CNY", origAmount: 16800, amount: 16800 },
+          { day: "D2", date: "6.6", route: "巴黎卢浮宫 · 凯旋门 · 法餐", currency: "EUR", origAmount: 460, amount: 3611 },
+          { day: "D3", date: "6.7", route: "TGV欧铁赴瑞士 · 卢塞恩自驾", currency: "CHF", origAmount: 490, amount: 3993.5 },
+          { day: "D4", date: "6.8", route: "少女峰齿轮火车与雪山住宿", currency: "CHF", origAmount: 490, amount: 3993.5 },
+          { day: "D5", date: "6.9", route: "米兰大教堂 · 威尼斯水上巴士", currency: "EUR", origAmount: 480, amount: 3768 },
+          { day: "D6", date: "6.10", route: "佛罗伦萨百花大教堂与酒店", currency: "EUR", origAmount: 510, amount: 4003.5 },
+          { day: "D7", date: "6.11", route: "罗马斗兽场 · 梵蒂冈 · 租车结算", currency: "EUR", origAmount: 384.27, amount: 3016.5 }
+        ],
+        footnote: "支持在【预算导出】页随时调整 EUR / CHF 实时汇率，全表自动联动重算人民币总价。"
+      }
+    };
+    const norm = normalizeIfPossible(proj);
+    if (g && g.GeoRoutingEngine && typeof g.GeoRoutingEngine.rebuildAllRoutesOfflineSync === "function") {
+      g.GeoRoutingEngine.rebuildAllRoutesOfflineSync(norm, 20);
+    }
+    return norm;
+  }
+
   const anhui2027 = anhuiRaw ? unpack(anhuiRaw) : null;
   const xiaoxinganling = unpack(XIAOXINGANLING_RAW);
   const weekend3d = unpack(WEEKEND3D_RAW);
   const sea_island = unpack(SEA_ISLAND_RAW);
+  const euro_alps = createEuroAlpsPreset();
   const blank = createBlankProject();
 
   const data = {
@@ -902,6 +1067,7 @@
     weekend3d,
     weekendDemo: weekend3d,
     sea_island,
+    euro_alps,
     blank,
     createBlankProject,
     unpack

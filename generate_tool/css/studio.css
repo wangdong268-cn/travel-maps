@@ -1135,6 +1135,20 @@ input[type="color"].color-swatch-inp {
   box-shadow: 0 0 0 2.5px rgba(124, 58, 237, 0.16);
 }
 
+.transport-subbox.is-ferry {
+  background: #ecfeff;
+  border-color: #67e8f9;
+}
+
+.transport-subbox.is-ferry .field-label {
+  color: #0e7490;
+}
+
+.transport-subbox.is-ferry .inp:focus {
+  border-color: #0891b2;
+  box-shadow: 0 0 0 2.5px rgba(8, 145, 178, 0.16);
+}
+
 .day-sequencer {
   margin-top: 10px;
   background: #ffffff;
@@ -1206,6 +1220,70 @@ input[type="color"].color-swatch-inp {
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
+}
+
+.seq-leg-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -1px 0 -1px 16px;
+  padding: 4px 8px;
+  border-left: 2px dashed #cbd5e1;
+  border-radius: 0 6px 6px 0;
+  background: #f8fafc;
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+
+.seq-leg-row.is-override {
+  border-left-style: solid;
+  background: #f0f9ff;
+}
+
+.seq-leg-row.mode-flight {
+  border-left-color: #7c3aed;
+}
+.seq-leg-row.mode-flight.is-override {
+  background: #f5f3ff;
+}
+
+.seq-leg-row.mode-train {
+  border-left-color: #ea580c;
+}
+.seq-leg-row.mode-train.is-override {
+  background: #fff7ed;
+}
+
+.seq-leg-row.mode-ferry {
+  border-left-color: #0891b2;
+}
+.seq-leg-row.mode-ferry.is-override {
+  background: #ecfeff;
+}
+
+.seq-leg-row.mode-drive.is-override {
+  border-left-color: #0284c7;
+}
+
+.seq-leg-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.seq-leg-row .sel {
+  padding: 2px 6px;
+  font-size: 11px;
+  height: 25px;
+}
+
+.seq-leg-no {
+  flex: 1;
+  min-width: 120px;
+  height: 25px;
+  padding: 2px 7px !important;
+  font-size: 11px !important;
 }
 
 /* Filter Pill Bars inside Editor */
@@ -1340,7 +1418,7 @@ input[type="color"].color-swatch-inp {
   color: #92400e;
 }
 
-/* Expense visual bar */
+/* Expense visual bar & Multi-Currency FX Subbox */
 .expense-bar-preview {
   height: 10px;
   border-radius: 999px;
@@ -1348,6 +1426,69 @@ input[type="color"].color-swatch-inp {
   overflow: hidden;
   display: flex;
   margin: 8px 0 10px;
+}
+
+.fx-subbox {
+  margin: 9px 0;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--indigo-border);
+  background: linear-gradient(180deg, #f5f7ff 0%, #f8fafc 100%);
+}
+
+.fx-rate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fx-rate-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  flex-wrap: wrap;
+}
+
+.fx-rate-lbl {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.fx-rate-inp {
+  width: 82px !important;
+  font-weight: 700;
+}
+
+.fx-rate-unit {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.fx-rate-hint {
+  color: var(--indigo);
+  font-size: 10.5px;
+  font-weight: 600;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.fx-cny-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--sky-soft);
+  border: 1px solid var(--sky-border);
+  color: var(--sky-hover);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 /* ==========================================================================
@@ -1671,6 +1812,9 @@ input[type="color"].color-swatch-inp {
 }
 .s-trans-pill.is-train {
   background: rgba(255, 247, 237, 0.97);
+}
+.s-trans-pill.is-ferry {
+  background: rgba(236, 254, 255, 0.97);
 }
 .s-cong-pin {
   position: absolute;

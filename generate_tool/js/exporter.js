@@ -14,6 +14,27 @@
     { fill: "#d1fae5", stroke: "#10b981" }, { fill: "#ede9fe", stroke: "#8b5cf6" }
   ];
 
+  const FX_DEFAULTS = {
+    CNY: { code: "CNY", name: "人民币", sym: "¥", rate: 1 },
+    USD: { code: "USD", name: "美元", sym: "$", rate: 7.20 },
+    EUR: { code: "EUR", name: "欧元", sym: "€", rate: 7.85 },
+    JPY: { code: "JPY", name: "日元", sym: "JP¥", rate: 0.048 },
+    HKD: { code: "HKD", name: "港币", sym: "HK$", rate: 0.92 },
+    MOP: { code: "MOP", name: "澳门元", sym: "MOP", rate: 0.90 },
+    THB: { code: "THB", name: "泰铢", sym: "฿", rate: 0.21 },
+    MYR: { code: "MYR", name: "马币", sym: "RM", rate: 1.62 },
+    SGD: { code: "SGD", name: "新币", sym: "S$", rate: 5.38 },
+    KRW: { code: "KRW", name: "韩元", sym: "₩", rate: 0.0052 },
+    GBP: { code: "GBP", name: "英镑", sym: "£", rate: 9.15 },
+    CHF: { code: "CHF", name: "瑞郎", sym: "CHF", rate: 8.15 },
+    AUD: { code: "AUD", name: "澳元", sym: "A$", rate: 4.72 },
+    NZD: { code: "NZD", name: "纽币", sym: "NZ$", rate: 4.35 },
+    CAD: { code: "CAD", name: "加元", sym: "C$", rate: 5.25 },
+    AED: { code: "AED", name: "迪拉姆", sym: "AED", rate: 1.96 },
+    VND: { code: "VND", name: "越南盾", sym: "₫", rate: 0.00029 },
+    IDR: { code: "IDR", name: "印尼盾", sym: "Rp", rate: 0.00046 }
+  };
+
   function escapeHtml(str) {
     if (str == null) return "";
     return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -51,7 +72,12 @@
     });
     const r = padRatio != null ? padRatio : 0.08;
     const pLng = Math.max(0.04, (maxLng - minLng) * r), pLat = Math.max(0.04, (maxLat - minLat) * r);
-    return [+(minLng - pLng).toFixed(4), +(minLat - pLat).toFixed(4), +(maxLng + pLng).toFixed(4), +(maxLat + pLat).toFixed(4)];
+    return [
+      +Math.max(-180, minLng - pLng).toFixed(4),
+      +Math.max(-85, minLat - pLat).toFixed(4),
+      +Math.min(180, maxLng + pLng).toFixed(4),
+      +Math.min(85, maxLat + pLat).toFixed(4)
+    ];
   }
 
   function fallbackNormalizeDay(d, idx) {
@@ -67,16 +93,19 @@
     const day_title = (startsCode && d.date_note === undefined) ? rawTitle : (startsCode && rawTitle.includes(dateNote) ? rawTitle : composed);
     const rawDash = Array.isArray(d && d.dash) ? d.dash.join(",") : (typeof (d && d.dash) === "string" && d.dash.trim() ? d.dash.trim().replace(/\s+/g, ",") : null);
     let mode = String((d && d.transport_mode) || "").trim().toLowerCase();
-    if (mode !== "drive" && mode !== "train" && mode !== "flight") {
+    if (mode === "boat" || mode === "ship") mode = "ferry";
+    if (mode !== "drive" && mode !== "train" && mode !== "flight" && mode !== "ferry") {
       if (!rawDash) mode = "drive";
       else {
         const scan = [d && d.name, d && d.highway_path, d && d.transport_no].filter(Boolean).join(" ");
-        mode = /飞机|航班|航线|飞抵|直飞|机场|\b(?:CA|MU|CZ|HU|ZH|MF|3U|SC|FM|9C|HO|GS|JD|UO|AK|SQ|TR|CX|FD|SL|VN|TG|MH|OD|5J|PR)\d{2,4}\b/i.test(scan)
-          ? "flight"
-          : (/动卧|高铁|动车|火车|列车|城际|铁路|\bETS\d{2,4}\b|\b[GZKT]\d{1,4}\b|\bD\d{2,4}\b/i.test(scan) ? "train" : (rawDash === "4,4" || rawDash === "5,5" ? "train" : "flight"));
+        mode = /⛴️|轮渡|渡轮|游船|航道|\bferry\b/i.test(scan) || rawDash === "3,5"
+          ? "ferry"
+          : (/飞机|航班|航线|飞抵|直飞|机场|\b(?:CA|MU|CZ|HU|ZH|MF|3U|SC|FM|9C|HO|GS|JD|UO|AK|SQ|TR|CX|FD|SL|VN|TG|MH|OD|5J|PR|QZ|D7|XJ|VJ|NH|JL|KE|OZ|AF|LH|BA|KL|LX|OS|AY|SK|IB|AZ|TK|SU|EK|QR|EY|SV|MS|ET|UA|AA|DL|AS|HA|AC|AM|LA|QF|JQ|NZ|FJ)\d{2,4}\b/i.test(scan)
+            ? "flight"
+            : (/动卧|高铁|动车|火车|列车|城际|铁路|新干线|Shinkansen|Nozomi|Hikari|Kodama|KTX|Eurostar|欧洲之星|TGV|ICE|AVE|Frecciarossa|欧铁|冰川快车|黄金列车|\b(?:ETS|TGV|ICE|AVE|KTX)\s*\d{1,4}\b|\b[GZKT]\d{1,4}\b|\bD\d{2,4}\b/i.test(scan) ? "train" : (rawDash === "4,4" || rawDash === "5,5" ? "train" : "flight")));
       }
     }
-    const dash = mode === "flight" ? (rawDash || "9,6") : (mode === "train" ? (rawDash || "5,5") : null);
+    const dash = mode === "flight" ? (rawDash || "9,6") : (mode === "train" ? (rawDash || "5,5") : (mode === "ferry" ? (rawDash || "3,5") : null));
     return Object.assign({}, d, {
       day: code,
       date_note: dateNote,
@@ -84,7 +113,9 @@
       transport_mode: mode,
       dash,
       transport_no: String((d && d.transport_no) || "").trim(),
-      transport_detail: String((d && d.transport_detail) || "").trim()
+      transport_detail: String((d && d.transport_detail) || "").trim(),
+      leg_modes: Array.isArray(d && d.leg_modes) ? d.leg_modes : [],
+      leg_renders: Array.isArray(d && d.leg_renders) ? d.leg_renders : []
     });
   }
 
@@ -111,7 +142,7 @@
       segmentsOver20km: Array.isArray(src.segmentsOver20km) ? src.segmentsOver20km : [],
       congestionPoints: Array.isArray(src.congestionPoints) ? src.congestionPoints : [],
       tips: Array.isArray(src.tips) ? src.tips : [],
-      expenses: Object.assign({ enabled: false, panelTitle: "费用总览", label: "TOTAL · 费用合计", total: 0, currencyUnit: "元", note: "", categories: [], daily: [], footnote: "" }, src.expenses || {}),
+      expenses: Object.assign({ enabled: false, panelTitle: "费用总览", label: "TOTAL · 费用合计", total: 0, currencyUnit: "元", baseCurrency: "CNY", fxRates: {}, note: "", categories: [], daily: [], footnote: "" }, src.expenses || {}),
       geoSlice: src.geoSlice || null, extraLayers: src.extraLayers || null
     };
   }
@@ -125,8 +156,30 @@
 
     const allBounds = computeCoordsBounds(allPts, 0.08);
     const corePts = spots.filter(s => s.day !== "D0" || days.length <= 2).map(s => s.coords).filter(Boolean);
-    const candCore = corePts.length >= 2 ? computeCoordsBounds(corePts, 0.08) : allBounds;
+    let candCore = corePts.length >= 2 ? computeCoordsBounds(corePts, 0.08) : allBounds;
     const spanAll = (allBounds[2] - allBounds[0]) + (allBounds[3] - allBounds[1]);
+    if (spots.length >= 2 && spots[0].coords) {
+      const o = spots[0].coords, fDay = String(spots[0].day || (days[0] && days[0].day) || "D1"), lDay = days.length > 1 ? String(days[days.length - 1].day || "") : "";
+      if (fDay === "D0" || fDay === "D1") {
+        const hav = (a, b) => {
+          const rad = Math.PI / 180, dLat = (b[1] - a[1]) * rad, dLng = (b[0] - a[0]) * rad;
+          return 12742 * Math.asin(Math.min(1, Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLng / 2) ** 2)));
+        };
+        let hasLongDep = false;
+        const destPts = [];
+        for (let i = 1; i < spots.length; i++) {
+          const s = spots[i];
+          if (!s.coords) continue;
+          const dKm = hav(o, s.coords);
+          if (dKm > 2000 && (s.day === "D0" || s.day === "D1" || s.day === "D2" || i <= 3)) hasLongDep = true;
+          if (!(dKm <= 300 && (s.day === "D0" || s.day === fDay || (lDay && s.day === lDay)))) destPts.push(s.coords);
+        }
+        if (hasLongDep && destPts.length && destPts.every(c => hav(o, c) > 2000)) {
+          const destB = computeCoordsBounds(destPts, 0.08);
+          if (spanAll > 15 && ((destB[2] - destB[0]) + (destB[3] - destB[1])) < spanAll * 0.25) candCore = destB;
+        }
+      }
+    }
     const spanCore = (candCore[2] - candCore[0]) + (candCore[3] - candCore[1]);
     const autoCore = (spanAll > 0.5 && spanCore < spanAll * 0.75) ? candCore : allBounds;
 
@@ -179,17 +232,44 @@
     if (type === "expenses") {
       const ex = project.expenses || {}, cats = Array.isArray(ex.categories) ? ex.categories : [], daily = Array.isArray(ex.daily) ? ex.daily : [];
       if (!ex.enabled && !ex.total && !cats.length && !daily.length) return `<div class="empty-state">💰 暂无费用预算或账单明细</div>`;
+      const fxMap = {};
+      if (ex.fxRates && typeof ex.fxRates === "object") {
+        Object.entries(ex.fxRates).forEach(([k, v]) => {
+          const code = String(k || "").trim().toUpperCase();
+          if (code && code !== "CNY" && Number(v) > 0) fxMap[code] = Number(v);
+        });
+      }
+      [...cats, ...daily].forEach(it => {
+        const code = String((it && it.currency) || "CNY").trim().toUpperCase();
+        if (code && code !== "CNY" && !fxMap[code]) fxMap[code] = (FX_DEFAULTS[code] && FX_DEFAULTS[code].rate) || 1;
+      });
+      const fxEntries = Object.entries(fxMap);
+      const fxStripHtml = fxEntries.length
+        ? `<div class="expense-fx-strip">💱 折算汇率：${fxEntries.map(([code, rate]) => `1 ${escapeHtml(code)} = ¥${escapeHtml(String(rate))}`).join(" · ")}</div>`
+        : "";
+      const symOf = code => (FX_DEFAULTS[code] && FX_DEFAULTS[code].sym) || (code + " ");
       const bars = cats.length ? `<div class="ex-bars">` + cats.map(c => {
         const pct = c.percent != null ? Number(c.percent) : (ex.total > 0 ? +((c.amount / ex.total) * 100).toFixed(1) : 0);
-        return `<div class="ex-bar"><div class="ex-head"><span>${escapeHtml(c.name)}</span><b>¥${formatAmount(c.amount)}</b><em>${pct}%</em></div><div class="ex-track"><i style="width:${Math.min(100, Math.max(0, pct))}%;background:${escapeHtml(c.color || "#0284c7")}"></i></div></div>`;
+        const cur = String(c.currency || "CNY").toUpperCase();
+        const isFx = cur !== "CNY" && Number(c.origAmount) > 0;
+        const fxAttrs = isFx ? ` data-currency="${escapeHtml(cur)}" data-orig="${Number(c.origAmount)}" data-cny="${Number(c.amount)}"` : "";
+        const origSub = isFx ? `<small style="color:#64748b;font-size:10px;">(${escapeHtml(symOf(cur))}${formatAmount(c.origAmount)})</small>` : "";
+        return `<div class="ex-bar"${fxAttrs}><div class="ex-head"><span>${escapeHtml(c.name)}</span><b>¥${formatAmount(c.amount)}</b>${origSub}<em>${pct}%</em></div><div class="ex-track"><i style="width:${Math.min(100, Math.max(0, pct))}%;background:${escapeHtml(c.color || "#0284c7")}"></i></div></div>`;
       }).join("") + `</div>` : "";
-      const rows = daily.length ? `<div class="expense-list">` + daily.map(r =>
-        `<div class="expense-row"><span class="ex-day">${escapeHtml(r.day)}</span><span class="ex-date">${escapeHtml(r.date)}</span><span class="ex-route">${escapeHtml(r.route)}</span><b>¥${formatAmount(r.amount)}</b></div>`
-      ).join("") + `</div>` : "";
-      return `<div class="panel-title">${escapeHtml(ex.panelTitle || "费用总览")}</div><div class="expense-summary">` +
+      const rows = daily.length ? `<div class="expense-list">` + daily.map(r => {
+        const cur = String(r.currency || "CNY").toUpperCase();
+        const isFx = cur !== "CNY" && Number(r.origAmount) > 0;
+        const fxAttrs = isFx ? ` data-currency="${escapeHtml(cur)}" data-orig="${Number(r.origAmount)}" data-cny="${Number(r.amount)}"` : "";
+        const amtHtml = isFx
+          ? `<b>${escapeHtml(symOf(cur))}${formatAmount(r.origAmount)} <small style="color:#64748b;font-weight:600;">(≈¥${formatAmount(r.amount)})</small></b>`
+          : `<b>¥${formatAmount(r.amount)}</b>`;
+        return `<div class="expense-row"${fxAttrs}><span class="ex-day">${escapeHtml(r.day)}</span><span class="ex-date">${escapeHtml(r.date)}</span><span class="ex-route">${escapeHtml(r.route)}</span>${amtHtml}</div>`;
+      }).join("") + `</div>` : "";
+      return `<div class="panel-title">${escapeHtml(ex.panelTitle || "费用总览")}</div><div class="expense-summary" data-fx-rates="${escapeHtml(JSON.stringify(fxMap))}">` +
         `<div class="expense-label">${escapeHtml(ex.label || "TOTAL · 费用合计")}</div>` +
         `<div class="expense-total">¥${formatAmount(ex.total)}<small>${escapeHtml(ex.currencyUnit || "元")}</small></div>` +
-        (ex.note ? `<div class="expense-note">${escapeHtml(ex.note)}</div>` : "") + `</div>` + bars + rows +
+        (ex.note ? `<div class="expense-note">${escapeHtml(ex.note)}</div>` : "") +
+        fxStripHtml + `</div>` + bars + rows +
         (ex.footnote ? `<div class="expense-foot">${nl2brHtml(ex.footnote)}</div>` : "");
     }
     if (type === "tips") {
@@ -239,6 +319,8 @@
   .rc-day-badge{font-size:11px;font-weight:800;padding:2px 7px;border-radius:5px;color:#fff} .rc-km{font-size:11px;font-weight:700;color:#475569;white-space:nowrap}
   .rc-trans-badge{font-size:10.5px;font-weight:800;padding:1.5px 6px;border-radius:5px;border:1px solid #fdba74;background:#fff7ed;color:#c2410c;white-space:nowrap}
   .rc-trans-badge.is-flight{border-color:#c4b5fd;background:#f5f3ff;color:#6d28d9}
+  .rc-trans-badge.is-ferry{border-color:#67e8f9;background:#ecfeff;color:#0e7490}
+  .rc-trans-badge.is-drive{border-color:#7dd3fc;background:#f0f9ff;color:#0369a1}
   .rc-title{font-size:12.5px;font-weight:800;color:#0f172a;margin-bottom:4px;line-height:1.35} .rc-meta{font-size:11px;color:#475569;line-height:1.45;margin-bottom:5px}
   .rc-spots-wrap{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
   .spot-chip{font-size:11px;font-weight:700;padding:2px 7px;border-radius:5px;border:1px solid #cbd5e1;background:#f8fafc;color:#1e293b;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
@@ -257,6 +339,7 @@
   .expense-total{font-family:Georgia,"Songti SC",serif;font-size:32px;font-weight:700;line-height:1.15;color:#0f172a;margin:3px 0}
   .expense-total small{font-family:-apple-system,sans-serif;font-size:12px;font-weight:600;color:#64748b;margin-left:4px}
   .expense-note{font-size:10.5px;color:#64748b}
+  .expense-fx-strip{margin-top:6px;padding:4px 8px;border-radius:6px;background:#f0f9ff;border:1px solid #bae6fd;color:#0369a1;font-size:10.5px;font-weight:700;line-height:1.45}
   .ex-bars{border:1px solid var(--border-light);border-radius:9px;padding:12px 14px;background:#fff;margin-bottom:9px;display:flex;flex-direction:column;gap:10px}
   .ex-head{display:flex;align-items:baseline;gap:8px;font-size:11px;color:#475569} .ex-head span{font-weight:700;min-width:34px}
   .ex-head b{font-weight:800;color:#0f172a} .ex-head em{margin-left:auto;font-style:normal;font-size:10px;color:#94a3b8}
@@ -292,6 +375,7 @@
   .route-trans-pill{position:absolute;transform:translate(-50%,-50%);background:rgba(255,255,255,.96);border:1.5px solid #ea580c;color:#c2410c;font-size:10.5px;font-weight:800;padding:1.5px 7px;border-radius:999px;white-space:nowrap;z-index:13;box-shadow:0 2px 6px rgba(15,23,42,.12)}
   .route-trans-pill.is-flight{background:rgba(245,243,255,.97)}
   .route-trans-pill.is-train{background:rgba(255,247,237,.97)}
+  .route-trans-pill.is-ferry{background:rgba(236,254,255,.97)}
   .cong-map-pin{position:absolute;transform:translate(-50%,-100%);background:#fef2f2;border:1.2px solid #ef4444;color:#991b1b;font-size:10px;font-weight:800;padding:1.5px 5px;border-radius:5px;white-space:nowrap;z-index:12;box-shadow:0 1px 4px rgba(239,68,68,.2)}
   .map-pin-dot{position:absolute;width:10px;height:10px;border-radius:50%;border:2px solid #fff;transform:translate(-50%,-50%);box-shadow:0 1px 4px rgba(15,23,42,.35);z-index:15}
   .map-pin-dot.stay-dot{width:13px;height:13px;border:2.2px solid #fff;box-shadow:0 0 0 2px #4338ca,0 2px 5px rgba(0,0,0,.3);z-index:19}
@@ -457,13 +541,17 @@ const inPastelCounty = pr => Boolean(pr && (cityStyle(pr.city) || cityStyle(pr.n
 const branchOk = x => !(x.branch === "ROUTE_A" && branchMode === "ROUTE_B") && !(x.branch === "ROUTE_B" && branchMode === "ROUTE_A");
 const isSpotHotel = s => Boolean(s.is_hotel || s.color_tag === "hotel" || s.category === "stay");
 
+const fmtZoom = sc => (sc < 15 ? (sc / 100).toFixed(2) : (sc / 100).toFixed(1)) + "x";
+const CHINA_PROVS = new Set(["北京市","天津市","河北省","山西省","内蒙古自治区","辽宁省","吉林省","黑龙江省","上海市","江苏省","浙江省","安徽省","福建省","江西省","山东省","河南省","湖北省","湖南省","广东省","广西壮族自治区","海南省","重庆市","四川省","贵州省","云南省","西藏自治区","陕西省","甘肃省","青海省","宁夏回族自治区","新疆维吾尔自治区","台湾省","香港特别行政区","澳门特别行政区"]);
+const isChinaProvProps = pr => Boolean(pr && (((Number(pr.adcode) || 0) > 0 && (Number(pr.adcode) || 0) < 900000) || CHINA_PROVS.has(String(pr.province || ""))));
+
 function applyLiveTransform() {
   const w = mapStage.clientWidth || 800, h = mapStage.clientHeight || 600, k = view.scale / renderedView.scale;
   const bx = w / 2 + (view.centerLng - renderedView.centerLng) * COS_LAT * renderedView.scale;
   const by = h / 2 - (view.centerLat - renderedView.centerLat) * renderedView.scale;
   mapViewport.style.transform = \`translate3d(\${(w / 2 - bx * k).toFixed(2)}px, \${(h / 2 - by * k).toFixed(2)}px, 0) scale(\${k.toFixed(5)})\`;
   const el = document.getElementById("scaleIndicator");
-  if (el) el.textContent = \`当前放大倍率: \${(view.scale / 100).toFixed(1)}x (支持双指/滚轮无损缩放)\`;
+  if (el) el.textContent = \`当前放大倍率: \${fmtZoom(view.scale)} (支持双指/滚轮无损缩放)\`;
 }
 
 function updateToggleBtnLabel() {
@@ -478,9 +566,105 @@ function toggleSidebar() { document.getElementById("sidebarEl").classList.toggle
 
 function project(lng, lat) { return [(mapStage.clientWidth || 800) / 2 + (lng - view.centerLng) * COS_LAT * view.scale, (mapStage.clientHeight || 600) / 2 - (lat - view.centerLat) * view.scale]; }
 function unproject(x, y) { return [view.centerLng + (x - (mapStage.clientWidth || 800) / 2) / (COS_LAT * view.scale), view.centerLat - (y - (mapStage.clientHeight || 600) / 2) / view.scale]; }
-function ringToPath(ring) { return (!ring || !ring.length) ? "" : ring.map((c, i) => { const [x, y] = project(c[0], c[1]); return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join(" ") + "Z"; }
-function geomToPath(g) { return !g ? "" : g.type === "Polygon" ? g.coordinates.map(ringToPath).join(" ") : g.type === "MultiPolygon" ? g.coordinates.map(p => p.map(ringToPath).join(" ")).join(" ") : ""; }
-function coordsToSvgPath(pts) { return (!pts || pts.length < 2) ? "" : pts.map((c, i) => { const [x, y] = project(c[0], c[1]); return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join(" "); }
+function ringToPath(ring) {
+  if (!ring || ring.length < 3) return "";
+  let hasJump = Math.abs(+ring[0][0] - +ring[ring.length - 1][0]) > 120;
+  if (!hasJump) {
+    for (let i = 1; i < ring.length; i++) {
+      if (Math.abs(+ring[i][0] - +ring[i - 1][0]) > 120) { hasJump = true; break; }
+    }
+  }
+  if (!hasJump) {
+    let out = "";
+    for (let i = 0; i < ring.length; i++) {
+      const [x, y] = project(ring[i][0], ring[i][1]);
+      out += (i ? " L" : "M") + x.toFixed(1) + "," + y.toFixed(1);
+    }
+    return out + "Z";
+  }
+  const east = [], west = [];
+  for (let i = 0; i < ring.length; i++) {
+    const cur = ring[i], cx = +cur[0], cy = +cur[1];
+    if (i > 0) {
+      const prev = ring[i - 1], px = +prev[0], py = +prev[1];
+      if (Math.abs(cx - px) > 120) {
+        const ux = cx < 0 && px > 0 ? cx + 360 : (cx > 0 && px < 0 ? cx - 360 : cx);
+        const bnd = px >= 0 ? 180 : -180;
+        const t = Math.max(0, Math.min(1, (bnd - px) / ((ux - px) || 1e-9)));
+        const latCross = py + t * (cy - py);
+        east.push([180, latCross]);
+        west.push([-180, latCross]);
+      }
+    }
+    if (cx >= 0) east.push([cx, cy]); else west.push([cx, cy]);
+  }
+  const emitSub = sub => {
+    if (sub.length < 3) return "";
+    for (let i = 1; i < sub.length; i++) if (Math.abs(sub[i][0] - sub[i - 1][0]) > 120) return "";
+    if (Math.abs(sub[0][0] - sub[sub.length - 1][0]) > 120) return "";
+    let s = "";
+    for (let i = 0; i < sub.length; i++) {
+      const [x, y] = project(sub[i][0], sub[i][1]);
+      s += (i ? " L" : "M") + x.toFixed(1) + "," + y.toFixed(1);
+    }
+    return s + "Z";
+  };
+  return [emitSub(east), emitSub(west)].filter(Boolean).join(" ");
+}
+function geomToPath(g) { return !g ? "" : g.type === "Polygon" ? g.coordinates.map(ringToPath).filter(Boolean).join(" ") : g.type === "MultiPolygon" ? g.coordinates.map(p => p.map(ringToPath).filter(Boolean).join(" ")).filter(Boolean).join(" ") : ""; }
+function coordsToSvgPath(pts) {
+  if (!pts || pts.length < 2) return "";
+  let out = "";
+  for (let i = 0; i < pts.length; i++) {
+    const c = pts[i];
+    if (!c) continue;
+    const [x, y] = project(c[0], c[1]);
+    const prev = i > 0 ? pts[i - 1] : null;
+    const cmd = (!prev || !out || Math.abs(+c[0] - +prev[0]) > 120) ? "M" : "L";
+    out += (out ? " " : "") + cmd + x.toFixed(1) + "," + y.toFixed(1);
+  }
+  return out;
+}
+function buildMacroAtlasGroups(cities, inBboxFn, collapseChina) {
+  const groups = new Map();
+  for (let i = 0; i < cities.length; i++) {
+    const pr = cities[i] && cities[i].properties;
+    if (!pr || !pr.center || !pr.bbox || !inBboxFn(pr.bbox)) continue;
+    const rawProv = String(pr.province || pr.name || "").trim();
+    if (!rawProv) continue;
+    const label = (collapseChina && isChinaProvProps(pr)) ? "中国" : rawProv;
+    const bb = pr.bbox, spanX = (bb[2] - bb[0]) > 200 ? 35 : Math.max(0.15, bb[2] - bb[0]), spanY = Math.max(0.15, bb[3] - bb[1]);
+    const midLat = Math.max(-62, Math.min(62, (bb[1] + bb[3]) * 0.5));
+    const area = spanX * Math.max(0.42, Math.cos((midLat * Math.PI) / 180)) * spanY;
+    let g = groups.get(label);
+    if (!g) { g = { label, totalArea: 0, items: [] }; groups.set(label, g); }
+    g.totalArea += area;
+    g.items.push({ center: pr.center, area });
+  }
+  const out = [];
+  groups.forEach(g => {
+    if (g.items.length === 1) { out.push({ label: g.label, center: g.items[0].center, area: g.totalArea }); return; }
+    let bestAnchor = g.items[0], bestSum = -1;
+    for (let i = 0; i < g.items.length; i++) {
+      const c = g.items[i].center; let sum = 0;
+      for (let j = 0; j < g.items.length; j++) {
+        const o = g.items[j].center;
+        if (Math.abs(o[0] - c[0]) <= 28 && Math.abs(o[1] - c[1]) <= 24) sum += g.items[j].area;
+      }
+      if (sum > bestSum) { bestSum = sum; bestAnchor = g.items[i]; }
+    }
+    let wx = 0, wy = 0, wSum = 0;
+    for (let j = 0; j < g.items.length; j++) {
+      const it = g.items[j];
+      if (Math.abs(it.center[0] - bestAnchor.center[0]) <= 28 && Math.abs(it.center[1] - bestAnchor.center[1]) <= 24) {
+        wx += it.center[0] * it.area; wy += it.center[1] * it.area; wSum += it.area;
+      }
+    }
+    out.push({ label: g.label, center: wSum > 0 ? [wx / wSum, wy / wSum] : bestAnchor.center, area: g.totalArea });
+  });
+  out.sort((a, b) => b.area - a.area);
+  return out;
+}
 function extractVisibleHwySubpath(pts, w, h) {
   if (!Array.isArray(pts) || pts.length < 2) return null;
   let bestRun = null, bestLen = 0, cur = [], curLen = 0;
@@ -570,7 +754,7 @@ function renderMap() {
 
   const isDetailZoom = view.scale >= 165, w = mapStage.clientWidth || 800, h = mapStage.clientHeight || 600;
   const scaleEl = document.getElementById("scaleIndicator");
-  if (scaleEl) scaleEl.textContent = isDetailZoom ? \`🔍 详情视图 (\${(view.scale / 100).toFixed(1)}x)：已展示具体景点与路网细节\` : \`🗺️ 概览视图 (\${(view.scale / 100).toFixed(1)}x)：展示核心节点与住宿 ｜ 放大至 1.7x 显示全部景点\`;
+  if (scaleEl) scaleEl.textContent = isDetailZoom ? \`🔍 详情视图 (\${fmtZoom(view.scale)})：已展示具体景点与路网细节\` : \`🗺️ 概览视图 (\${fmtZoom(view.scale)})：展示核心节点与住宿 ｜ 放大至 1.7x 显示全部景点\`;
 
   const [vMinLng, vMaxLat] = unproject(-120, -120), [vMaxLng, vMinLat] = unproject(w + 120, h + 120);
   const inBbox = bb => !bb || !(bb[2] < vMinLng || bb[0] > vMaxLng || bb[3] < vMinLat || bb[1] > vMaxLat);
@@ -620,29 +804,55 @@ function renderMap() {
   }
 
   if (showRoutes) {
-    const transPlaced = [];
+    const transPlaced = [], transSeen = new Set();
+    const emitTransPill = (routeId, mid, modeKey, clr, labelTxt) => {
+      if (!mid || !labelTxt) return;
+      const dk = routeId + ":" + modeKey + ":" + labelTxt;
+      if (transSeen.has(dk)) return;
+      transSeen.add(dk);
+      let [mx, my] = project(mid[0], mid[1]);
+      if (mx < -60 || mx > w + 60 || my < -25 || my > h + 25) return;
+      while (transPlaced.some(b => Math.abs(b[0] - mx) < 56 && Math.abs(b[1] - my) < 19)) my += 20;
+      transPlaced.push([mx, my]);
+      const icon = modeKey === "flight" ? "✈️" : (modeKey === "ferry" ? "⛴️" : "🚄");
+      const cls = modeKey === "flight" ? "is-flight" : (modeKey === "ferry" ? "is-ferry" : "is-train");
+      const pw = Math.max(58, labelTxt.length * 7.5 + 26);
+      hitTargets.push({ l: mx - pw / 2, r: mx + pw / 2, t: my - 12, b: my + 12, prio: 2, act: () => selectRoute(routeId, false) });
+      overlayHtml += \`<div class="route-trans-pill \${cls}" style="left:\${mx.toFixed(1)}px;top:\${my.toFixed(1)}px;border-color:\${esc(clr)};color:\${esc(clr)};">\${icon} \${esc(labelTxt)}</div>\`;
+    };
     ROUTES_DATA.dailyRoutes.forEach(r => {
       if (!isRouteVisible(r)) return;
       const sel = selectedRouteId === r.id, op = selectedRouteId ? (sel ? 1 : 0.25) : 0.92, wt = sel ? 5.2 : 3.6;
-      const dashStr = Array.isArray(r.dash) ? r.dash.join(",") : (r.dash || "");
-      (r.paths || []).forEach(pts => {
-        const p = coordsToSvgPath(pts);
-        if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#fff" stroke-width="\${wt + 2.4}" stroke-linecap="round" stroke-linejoin="round" opacity="\${op * 0.9}" /><path d="\${p}" fill="none" stroke="\${esc(r.color || "#0284c7")}" stroke-width="\${wt}" \${dashStr ? \`stroke-dasharray="\${esc(dashStr)}"\` : ""} stroke-linecap="round" stroke-linejoin="round" opacity="\${op}" />\`;
-      });
-      const tNo = String(r.transport_no || "").trim();
-      if (tNo && (r.transport_mode === "train" || r.transport_mode === "flight" || dashStr)) {
-        const mid = polylineMidCoord(r.paths);
-        if (mid) {
-          let [mx, my] = project(mid[0], mid[1]);
-          if (mx >= -60 && mx <= w + 60 && my >= -25 && my <= h + 25) {
-            while (transPlaced.some(b => Math.abs(b[0] - mx) < 56 && Math.abs(b[1] - my) < 19)) my += 20;
-            transPlaced.push([mx, my]);
-            const isFl = r.transport_mode === "flight" || (!r.transport_mode && /9,6|8,6/.test(dashStr));
-            const clr = r.color || (isFl ? "#7c3aed" : "#ea580c");
-            const pw = Math.max(58, tNo.length * 7.5 + 26);
-            hitTargets.push({ l: mx - pw / 2, r: mx + pw / 2, t: my - 12, b: my + 12, prio: 2, act: () => selectRoute(r.id, false) });
-            overlayHtml += \`<div class="route-trans-pill \${isFl ? "is-flight" : "is-train"}" style="left:\${mx.toFixed(1)}px;top:\${my.toFixed(1)}px;border-color:\${esc(clr)};color:\${esc(clr)};">\${isFl ? "✈️" : "🚄"} \${esc(tNo)}</div>\`;
+      const legRenders = Array.isArray(r.leg_renders) ? r.leg_renders.filter(l => l && Array.isArray(l.path) && l.path.length >= 2) : [];
+      if (legRenders.length > 0) {
+        legRenders.forEach(leg => {
+          const p = coordsToSvgPath(leg.path);
+          if (!p) return;
+          const lClr = leg.color || r.color || "#0284c7";
+          const lDash = Array.isArray(leg.dash) ? leg.dash.join(",") : (leg.dash || "");
+          svgHtml += \`<path d="\${p}" fill="none" stroke="#fff" stroke-width="\${wt + 2.4}" stroke-linecap="round" stroke-linejoin="round" opacity="\${op * 0.9}" /><path d="\${p}" fill="none" stroke="\${esc(lClr)}" stroke-width="\${wt}" \${lDash ? \`stroke-dasharray="\${esc(lDash)}"\` : ""} stroke-linecap="round" stroke-linejoin="round" opacity="\${op}" />\`;
+          const lm = leg.mode || "drive";
+          if (lm !== "drive") {
+            const lNo = String(leg.transport_no || (lm === "ferry" ? "轮渡" : "")).trim();
+            if (lNo) {
+              const defClr = lm === "flight" ? "#7c3aed" : (lm === "ferry" ? "#0891b2" : "#ea580c");
+              emitTransPill(r.id, polylineMidCoord([leg.path]), lm, leg.color || defClr, lNo);
+            }
           }
+        });
+      } else {
+        const dashStr = Array.isArray(r.dash) ? r.dash.join(",") : (r.dash || "");
+        (r.paths || []).forEach(pts => {
+          const p = coordsToSvgPath(pts);
+          if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#fff" stroke-width="\${wt + 2.4}" stroke-linecap="round" stroke-linejoin="round" opacity="\${op * 0.9}" /><path d="\${p}" fill="none" stroke="\${esc(r.color || "#0284c7")}" stroke-width="\${wt}" \${dashStr ? \`stroke-dasharray="\${esc(dashStr)}"\` : ""} stroke-linecap="round" stroke-linejoin="round" opacity="\${op}" />\`;
+        });
+        const isFe = r.transport_mode === "ferry" || (!r.transport_mode && dashStr === "3,5");
+        const tNo = String(r.transport_no || (isFe ? "轮渡" : "")).trim();
+        if (tNo && (r.transport_mode === "train" || r.transport_mode === "flight" || r.transport_mode === "ferry" || dashStr)) {
+          const isFl = r.transport_mode === "flight" || (!r.transport_mode && /9,6|8,6/.test(dashStr));
+          const modeKey = isFe ? "ferry" : (isFl ? "flight" : "train");
+          const clr = r.color || (isFe ? "#0891b2" : (isFl ? "#7c3aed" : "#ea580c"));
+          emitTransPill(r.id, polylineMidCoord(r.paths), modeKey, clr, tNo);
         }
       }
     });
@@ -653,13 +863,15 @@ function renderMap() {
         if (!seg || !(Number(seg.distance_km) > 45) || !branchOk(seg)) return false;
         if (effDay !== "CORE" && effDay !== "ALL" && effDay !== "HOTELS" && !String(seg.day || "").startsWith(effDay)) return false;
         const dr = ROUTES_DATA.dailyRoutes.find(r => r.day === seg.day && isRouteVisible(r));
-        if (dr && (dr.transport_mode === "flight" || dr.transport_mode === "train" || dr.dash)) return false;
+        const hasDrv = dr ? (Array.isArray(dr.leg_renders) && dr.leg_renders.length ? dr.leg_renders.some(l => l.mode === "drive") : !(dr.transport_mode === "flight" || dr.transport_mode === "train" || dr.transport_mode === "ferry" || dr.dash)) : true;
+        if (!hasDrv) return false;
         return /^[GS]\\d/i.test(String(seg.road_name || "").trim());
       }).slice().sort((a, b) => (Number(b.distance_km) || 0) - (Number(a.distance_km) || 0));
       const candItems = [];
       candSegs.forEach(seg => {
         const dr = ROUTES_DATA.dailyRoutes.find(r => r.day === seg.day && isRouteVisible(r));
-        const clr = (dr && dr.color) || "#0369a1";
+        const drvLeg = dr && Array.isArray(dr.leg_renders) ? dr.leg_renders.find(l => l.mode === "drive" && l.color) : null;
+        const clr = (drvLeg && drvLeg.color) || (dr && dr.transport_mode === "drive" && dr.color) || "#0369a1";
         const parts = String(seg.road_name || "").split(/\\s*(?:→|->|\\/|\\,|，)\\s*/).map(s => s.trim()).filter(s => /^[GS]\\d/i.test(s));
         const pth = Array.isArray(seg.path) ? seg.path : [];
         if (Number(seg.distance_km) >= 150 && parts.length >= 2 && pth.length >= 8) {
@@ -689,12 +901,63 @@ function renderMap() {
     if (p) svgHtml += \`<path d="\${p}" fill="none" stroke="#f59e0b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" /><path d="\${p}" fill="none" stroke="#dc2626" stroke-width="3.6" stroke-dasharray="6,4" stroke-linecap="round" stroke-linejoin="round" />\`;
   }
 
-  cities.forEach(f => {
-    const c = f.properties && f.properties.center, n = f.properties && f.properties.name, tgt = Boolean(n && cityStyle(n));
-    if (!c || !n || (!tgt && view.scale < 80)) return;
-    const [x, y] = project(c[0], c[1]);
-    if (x >= -40 && x <= w + 40 && y >= -20 && y <= h + 20) overlayHtml += \`<div class="city-map-label \${tgt ? "" : "corridor"}" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(n)}</div>\`;
-  });
+  if (view.scale < 45) {
+    const atlasPlaced = [], isWorldZoom = view.scale < 12;
+    const tgtW = isWorldZoom ? 34 : 52, tgtH = isWorldZoom ? 13 : 16;
+    cities.forEach(f => {
+      const pr = f.properties, c = pr && pr.center, n = pr && pr.name;
+      if (!c || !n || !cityStyle(n) || !inBbox(pr.bbox)) return;
+      const [x, y] = project(c[0], c[1]);
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20 || atlasPlaced.some(b => Math.abs(b[0] - x) < tgtW && Math.abs(b[1] - y) < tgtH)) return;
+      atlasPlaced.push([x, y]);
+      overlayHtml += \`<div class="city-map-label" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(n)}</div>\`;
+    });
+    const offsets = isWorldZoom ? [[0, 0], [-24, 6], [0, 14], [0, -14]] : [[0, 0]];
+    buildMacroAtlasGroups(cities, inBbox, view.scale < 14).forEach(mg => {
+      const [bx, by] = project(mg.center[0], mg.center[1]);
+      if (bx < -40 || bx > w + 40 || by < -20 || by > h + 20) return;
+      const cw = isWorldZoom ? Math.max(26, mg.label.length * 10 + 6) : 62, ch = isWorldZoom ? 13 : 20;
+      for (let k = 0; k < offsets.length; k++) {
+        const x = bx + offsets[k][0], y = by + offsets[k][1];
+        if (!atlasPlaced.some(b => Math.abs(b[0] - x) < cw && Math.abs(b[1] - y) < ch)) {
+          atlasPlaced.push([x, y]);
+          overlayHtml += \`<div class="city-map-label corridor" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(mg.label)}</div>\`;
+          break;
+        }
+      }
+    });
+  } else if (view.scale < 80) {
+    const tgtPlaced = [];
+    cities.forEach(f => {
+      const pr = f.properties, c = pr && pr.center, n = pr && pr.name;
+      if (!c || !n || !cityStyle(n) || !inBbox(pr.bbox)) return;
+      const [x, y] = project(c[0], c[1]);
+      if (x >= -40 && x <= w + 40 && y >= -20 && y <= h + 20 && !tgtPlaced.some(b => Math.abs(b[0] - x) < 44 && Math.abs(b[1] - y) < 14)) {
+        tgtPlaced.push([x, y]);
+        overlayHtml += \`<div class="city-map-label" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(n)}</div>\`;
+      }
+    });
+  } else {
+    const cityPlaced = [];
+    cities.forEach(f => {
+      const pr = f.properties, c = pr && pr.center, n = pr && pr.name;
+      if (!c || !n || !cityStyle(n) || !inBbox(pr.bbox)) return;
+      const [x, y] = project(c[0], c[1]);
+      if (x >= -40 && x <= w + 40 && y >= -20 && y <= h + 20) {
+        cityPlaced.push([x, y]);
+        overlayHtml += \`<div class="city-map-label" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(n)}</div>\`;
+      }
+    });
+    cities.forEach(f => {
+      const pr = f.properties, c = pr && pr.center, n = pr && pr.name;
+      if (!c || !n || cityStyle(n) || !inBbox(pr.bbox)) return;
+      const [x, y] = project(c[0], c[1]);
+      if (x >= -40 && x <= w + 40 && y >= -20 && y <= h + 20 && !cityPlaced.some(b => Math.abs(b[0] - x) < 48 && Math.abs(b[1] - y) < 15)) {
+        cityPlaced.push([x, y]);
+        overlayHtml += \`<div class="city-map-label corridor" style="left:\${x.toFixed(1)}px;top:\${y.toFixed(1)}px;">\${esc(n)}</div>\`;
+      }
+    });
+  }
   if (showCounties && isDetailZoom) {
     const placed = [];
     counties.forEach(f => {
@@ -787,13 +1050,48 @@ function renderPanelByType(type) {
       const chips = (r.spot_ids || []).map(id => SPOTS.find(s => s.id === id)).filter(Boolean).map(s =>
         \`<span class="spot-chip \${getTagClass(s, "chip")}" data-id="\${esc(s.id)}" onclick="event.stopPropagation();selectSpot(this.dataset.id)">\${s.stay_tag ? \`<span class="stay-pill-inline">\${esc(s.stay_tag)}</span>\` : ""}\${esc(s.short_name || String(s.name || "").split(/[（(]/)[0])}</span>\`
       ).join("");
-      const tMode = r.transport_mode === "flight" || r.transport_mode === "train" ? r.transport_mode : (r.dash ? (/飞机|航班|航线|飞抵|直飞|机场/.test((r.name || "") + " " + (r.highway_path || "")) ? "flight" : "train") : "drive");
-      const transBadge = (tMode === "flight" || tMode === "train")
-        ? \`<span class="rc-trans-badge \${tMode === "flight" ? "is-flight" : "is-train"}">\${tMode === "flight" ? "✈️ " : "🚄 "}\${esc(r.transport_no || (tMode === "flight" ? "航班航线" : "铁路列车"))}</span>\`
-        : "";
+      const tMode = (r.transport_mode === "flight" || r.transport_mode === "train" || r.transport_mode === "ferry")
+        ? r.transport_mode
+        : (r.dash ? (r.dash === "3,5" || /⛴️|轮渡|渡轮/.test((r.name || "") + " " + (r.highway_path || "")) ? "ferry" : (/飞机|航班|航线|飞抵|直飞|机场/.test((r.name || "") + " " + (r.highway_path || "")) ? "flight" : "train")) : "drive");
+      const lrs = Array.isArray(r.leg_renders) ? r.leg_renders : [];
+      const distinctLegModes = Array.from(new Set(lrs.map(l => l && l.mode || "drive")));
+      const hasLegOv = Array.isArray(r.leg_modes) && r.leg_modes.some(m => m && m.mode && m.mode !== "inherit");
+      let transBadge = "";
+      if (lrs.length > 0 && (distinctLegModes.length >= 2 || hasLegOv)) {
+        const seenBadges = new Set();
+        const badgeList = [];
+        lrs.forEach(l => {
+          const lm = (l && l.mode) || "drive";
+          if (lm === "drive") {
+            if (distinctLegModes.length >= 2) {
+              const drvTxt = distinctLegModes.includes("flight") ? "落地自驾" : "分段自驾";
+              const key = "drive:" + drvTxt;
+              if (!seenBadges.has(key)) {
+                seenBadges.add(key);
+                badgeList.push(\`<span class="rc-trans-badge is-drive">🚗 \${esc(drvTxt)}</span>\`);
+              }
+            }
+          } else {
+            const icon = lm === "flight" ? "✈️ " : (lm === "ferry" ? "⛴️ " : "🚄 ");
+            const cls = lm === "flight" ? "is-flight" : (lm === "ferry" ? "is-ferry" : "is-train");
+            const txt = l.transport_no || (lm === "flight" ? "航班" : (lm === "ferry" ? "轮渡" : "高铁"));
+            const key = lm + ":" + txt;
+            if (!seenBadges.has(key)) {
+              seenBadges.add(key);
+              badgeList.push(\`<span class="rc-trans-badge \${cls}">\${icon}\${esc(txt)}</span>\`);
+            }
+          }
+        });
+        transBadge = badgeList.join("");
+      } else if (tMode === "flight" || tMode === "train" || tMode === "ferry") {
+        const cls = tMode === "flight" ? "is-flight" : (tMode === "ferry" ? "is-ferry" : "is-train");
+        const icon = tMode === "flight" ? "✈️ " : (tMode === "ferry" ? "⛴️ " : "🚄 ");
+        const fbTxt = tMode === "flight" ? "航班航线" : (tMode === "ferry" ? "轮渡航线" : "铁路列车");
+        transBadge = \`<span class="rc-trans-badge \${cls}">\${icon}\${esc(r.transport_no || fbTxt)}</span>\`;
+      }
       const meta = [];
-      if (r.transport_detail && tMode !== "drive") meta.push(\`🕒 <b>\${tMode === "flight" ? "航班时刻：" : "车次时刻："}</b>\${esc(r.transport_detail)}\`);
-      if (r.highway_path) meta.push(\`\${tMode === "flight" ? "✈️ <b>航线区间：</b>" : (tMode === "train" ? "🚄 <b>乘车区间：</b>" : "🛣️ <b>优选路线：</b>")}\${esc(r.highway_path)}\`);
+      if (r.transport_detail && tMode !== "drive") meta.push(\`🕒 <b>\${tMode === "flight" ? "航班时刻：" : (tMode === "ferry" ? "船班时刻：" : "车次时刻：")}</b>\${esc(r.transport_detail)}\`);
+      if (r.highway_path) meta.push(\`\${distinctLegModes.length >= 2 ? "🧭 <b>分段交通：</b>" : (tMode === "flight" ? "✈️ <b>航线区间：</b>" : (tMode === "train" ? "🚄 <b>乘车区间：</b>" : (tMode === "ferry" ? "⛴️ <b>航道区间：</b>" : "🛣️ <b>优选路线：</b>")))}\${esc(r.highway_path)}\`);
       if (r.normal_time || r.festival_time) {
         const tmTxt = tMode === "drive" ? [r.normal_time ? "平日 " + r.normal_time : "", r.festival_time].filter(Boolean).join(" ｜ ") : [r.normal_time, r.festival_time].filter(Boolean).join(" ｜ ");
         meta.push(\`⏱️ <b>\${tMode === "drive" ? "耗时参考：" : "时长参考："}</b>\${esc(tmTxt)}\`);
@@ -866,7 +1164,7 @@ function syncDayPills(k) { document.querySelectorAll(".day-pill").forEach(b => b
 function fitBounds(bd) {
   if (!bd) return;
   const [minX, minY, maxX, maxY] = bd, w = mapStage.clientWidth || 800, h = mapStage.clientHeight || 600;
-  view.scale = Math.max(35, Math.min(36000, Math.min((w * 0.78) / Math.max(0.02, (maxX - minX) * COS_LAT), (h * 0.78) / Math.max(0.02, maxY - minY))));
+  view.scale = Math.max(2.2, Math.min(36000, Math.min((w * 0.78) / Math.max(0.02, (maxX - minX) * COS_LAT), (h * 0.78) / Math.max(0.02, maxY - minY))));
   view.centerLng = (minX + maxX) / 2; view.centerLat = (minY + maxY) / 2; renderMap();
 }
 function filterByDay(dayKey) {
@@ -957,7 +1255,7 @@ function closeDetailDrawer() { document.getElementById("detailDrawer").classList
 function zoomBy(factor, pivotX, pivotY, fast) {
   const w = mapStage.clientWidth || 800, h = mapStage.clientHeight || 600, px = pivotX !== undefined ? pivotX : w / 2, py = pivotY !== undefined ? pivotY : h / 2;
   const [lng0, lat0] = unproject(px, py);
-  view.scale = Math.max(35, Math.min(36000, view.scale * factor));
+  view.scale = Math.max(2.2, Math.min(36000, view.scale * factor));
   view.centerLng = lng0 - (px - w / 2) / (COS_LAT * view.scale); view.centerLat = lat0 + (py - h / 2) / view.scale;
   if (fast) { applyLiveTransform(); clearTimeout(wheelTimer); wheelTimer = setTimeout(renderMap, 90); } else renderMap();
 }
@@ -995,7 +1293,7 @@ touchLayer.addEventListener("touchmove", e => {
     if (touchMode !== "pinch") return initPinch(e.touches[0], e.touches[1]);
     const t0 = e.touches[0], t1 = e.touches[1], dist = Math.max(12, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
     const r = mapStage.getBoundingClientRect(), mx = (t0.clientX + t1.clientX) / 2 - r.left, my = (t0.clientY + t1.clientY) / 2 - r.top;
-    view.scale = Math.max(35, Math.min(36000, pScale * (dist / pDist)));
+    view.scale = Math.max(2.2, Math.min(36000, pScale * (dist / pDist)));
     view.centerLng = pLng - (mx - (mapStage.clientWidth || 800) / 2) / (COS_LAT * view.scale);
     view.centerLat = pLat + (my - (mapStage.clientHeight || 600) / 2) / view.scale; applyLiveTransform();
   } else if (touchMode === "pan" && e.touches.length === 1) {
@@ -1029,6 +1327,14 @@ updateToggleBtnLabel(); renderSidebar(); filterByDay(activeDayFilter);
     const project = (importer && typeof importer.normalizeProject === "function") ? importer.normalizeProject(rawProject) : fallbackNormalize(rawProject);
 
     const geoEngine = (root && root.GeoRoutingEngine) || (typeof window !== "undefined" && window.GeoRoutingEngine) || null;
+    if (geoEngine && typeof geoEngine.rebuildSingleDayOfflineSync === "function") {
+      (project.days || []).forEach(d => {
+        const hasExplicitLegOv = Array.isArray(d.leg_modes) && d.leg_modes.some(m => m && m.mode && m.mode !== "inherit");
+        if (hasExplicitLegOv && (!Array.isArray(d.leg_renders) || d.leg_renders.length === 0)) {
+          geoEngine.rebuildSingleDayOfflineSync(project, d, 20);
+        }
+      });
+    }
     const rawSlice = opts.sliceData || (geoEngine && typeof geoEngine.sliceGeoDataForProject === "function" ? geoEngine.sliceGeoDataForProject(project) : fallbackSlice(project));
     const fb = fallbackSlice(project);
 
@@ -1044,10 +1350,11 @@ updateToggleBtnLabel(); renderSidebar(); filterByDay(activeDayFilter);
 
     const visitedCities = [];
     project.spots.forEach(s => { if (s.city && !visitedCities.includes(s.city)) visitedCities.push(s.city); });
-    Object.keys(regionBounds).forEach(k => { if (k !== "CORE" && k !== "ALL" && k !== "HOTELS" && !/^D\d/i.test(k) && !visitedCities.includes(k)) visitedCities.push(k); });
+    Object.keys(regionBounds).forEach(k => { if (k !== "CORE" && k !== "ALL" && k !== "WORLD" && k !== "HOTELS" && !/^D\d/i.test(k) && !visitedCities.includes(k)) visitedCities.push(k); });
 
     const refB = regionBounds[defaultOverview] || regionBounds.ALL || [115, 30, 119, 34];
-    const cosLat = +Math.max(0.35, Math.cos(((Number(refB[1]) + Number(refB[3])) / 2) * Math.PI / 180)).toFixed(4);
+    const midLat = Math.max(-62, Math.min(62, (Number(refB[1]) + Number(refB[3])) / 2));
+    const cosLat = +Math.max(0.42, Math.cos((midLat * Math.PI) / 180)).toFixed(4);
 
     const geoData = {
       citiesGeo: (rawSlice && rawSlice.citiesGeo) || { type: "FeatureCollection", features: [] },

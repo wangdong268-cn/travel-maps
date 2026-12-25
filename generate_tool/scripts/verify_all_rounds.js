@@ -113,12 +113,13 @@ function buildZip(entries, bit3 = false) {
 async function main() {
   const t0 = Date.now();
 
-  // ROUND 1: All 14 Scripts Load & Offline Geo/Routing Accuracy
-  startRound(1, "All 14 Scripts Load & Offline Geo/Routing Accuracy");
+  // ROUND 1: All 15 Scripts Load & Offline Geo/Routing Accuracy
+  startRound(1, "All 15 Scripts Load & Offline Geo/Routing Accuracy");
   const idxHtml = fs.readFileSync(path.join(STUDIO_DIR, "index.html"), "utf8");
   const links = [...idxHtml.matchAll(/<link\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi)].map(m => m[1]);
   const scripts = [...idxHtml.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/gi)].map(m => m[1]);
-  assert(links.length >= 1 && scripts.length === 14 && scripts.includes("data/sea-map-pack.js"), `1 CSS + 14 scripts incl. sea-map-pack.js (${links.length}, ${scripts.length})`, 1);
+  assert(links.length >= 1 && scripts.length === 15 && scripts.includes("data/sea-map-pack.js") && scripts.includes("data/world-map-pack.js"),
+    `1 CSS + 15 scripts incl. sea-map-pack.js & world-map-pack.js (${links.length}, ${scripts.length})`, 1);
   links.forEach(h => assert(!/^(?:https?:)?\/\//i.test(h) && fs.existsSync(path.join(STUDIO_DIR, h)), `CSS on disk: ${h}`, 1));
 
   const { ctx, els } = createBrowserCtx(idxHtml);
@@ -691,6 +692,151 @@ async function main() {
   assert(isChkDefaultChecked(idxHtml, "chkMapRoads") === false && isChkDefaultChecked(idxHtml, "chkMapDist") === false,
     `7d Studio index.html #chkMapRoads and #chkMapDist are unchecked by default`, 7);
   ok(`Real counties (${polyCounties} polys), corridor pastel (${pastelKeys.join("/")}), green/yellow/hotel/core tags & default unchecked road/dist verified.`);
+
+  // ROUND 8: Global 240-Country Vector Map, Antimeridian Safety & World Landmarks/Airports
+  startRound(8, "Global 240-Country Vector Map, Antimeridian Safety & World Landmarks/Airports");
+  const uniqueMacroRegions = new Set(CG.features.map(f => f?.properties?.province).filter(Boolean));
+  assert(uniqueMacroRegions.size >= 220 && CG.features.length >= 1150 && ME.placesDB.length >= 900,
+    `8a Global coverage: ${uniqueMacroRegions.size} countries/provinces, ${CG.features.length} polygons, ${ME.placesDB.length} POIs`, 8);
+
+  const reqCountries = ["日本", "韩国", "法国", "德国", "意大利", "英国", "瑞士", "西班牙", "冰岛", "挪威", "希腊",
+    "美国", "加拿大", "墨西哥", "巴西", "阿根廷", "秘鲁", "智利", "埃及", "摩洛哥", "肯尼亚", "南非", "阿联酋", "土耳其", "澳大利亚", "新西兰", "斐济"];
+  reqCountries.forEach(cn => {
+    assert(uniqueMacroRegions.has(cn), `8a Country present in BUILTIN_CITIES_GEO: ${cn}`, 8);
+  });
+  const usStates = CG.features.filter(f => f?.properties?.province === "美国").map(f => f.properties.name);
+  assert(usStates.length >= 48 && usStates.includes("加利福尼亚州") && usStates.includes("纽约州"),
+    `8a USA subdivided into ${usStates.length} states incl. 加利福尼亚州 & 纽约州`, 8);
+
+  let badGlobalRings = 0, crossAntimeridian = 0;
+  for (const f of CG.features) {
+    const g = f?.geometry;
+    const polys = g?.type === "Polygon" ? [g.coordinates] : (g?.type === "MultiPolygon" ? g.coordinates : []);
+    if (!polys.length) { badGlobalRings++; continue; }
+    for (const poly of polys) {
+      for (const ring of poly) {
+        if (!Array.isArray(ring) || ring.length < 4) { badGlobalRings++; continue; }
+        const a = ring[0], b = ring[ring.length - 1];
+        if (!a || !b || a[0] !== b[0] || a[1] !== b[1]) badGlobalRings++;
+        for (let i = 0; i < ring.length; i++) {
+          const pt = ring[i];
+          if (!Array.isArray(pt) || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1]) || Math.abs(pt[0]) > 180 || Math.abs(pt[1]) > 90) badGlobalRings++;
+          if (i > 0 && Math.abs(pt[0] - ring[i - 1][0]) > 90) crossAntimeridian++;
+        }
+      }
+    }
+  }
+  assert(badGlobalRings === 0 && crossAntimeridian === 0,
+    `8b Strict global ring & antimeridian integrity: bad=${badGlobalRings}, cross180=${crossAntimeridian}`, 8);
+
+  const worldQueries = [
+    ["东京塔", "日本"], ["富士山", "日本"], ["首尔景福宫", "韩国"], ["埃菲尔铁塔", "法国"], ["少女峰", "瑞士"],
+    ["罗马斗兽场", "意大利"], ["新天鹅堡", "德国"], ["蓝湖温泉", "冰岛"], ["吉萨金字塔", "埃及"], ["哈利法塔", "阿联酋"],
+    ["自由女神像", "美国"], ["科罗拉多大峡谷", "美国"], ["黄石国家公园", "美国"], ["马丘比丘", "秘鲁"],
+    ["悉尼歌剧院", "澳大利亚"], ["皇后镇", "新西兰"], ["NRT", "日本"], ["CDG", "法国"], ["LHR", "英国"], ["JFK", "美国"], ["LAX", "美国"], ["SYD", "澳大利亚"]
+  ];
+  for (const [q, expProv] of worldQueries) {
+    const hits = GE.searchOffline(q, 5);
+    assert(hits.some(h => String(h.province || "").includes(expProv) || String(h.name || "").includes(expProv)),
+      `8c searchOffline("${q}") -> ${expProv}`, 8);
+  }
+  assert(/日本/.test(GE.reverseGeocodeOffline(139.6917, 35.6895).label), `8c reverseGeocode Tokyo -> 日本`, 8);
+  assert(/法国/.test(GE.reverseGeocodeOffline(2.3522, 48.8566).label), `8c reverseGeocode Paris -> 法国`, 8);
+  assert(/美国/.test(GE.reverseGeocodeOffline(-74.006, 40.7128).label), `8c reverseGeocode New York -> 美国`, 8);
+  assert(/澳大利亚/.test(GE.reverseGeocodeOffline(151.2093, -33.8688).label), `8c reverseGeocode Sydney -> 澳大利亚`, 8);
+  assert(/埃及/.test(GE.reverseGeocodeOffline(31.2357, 30.0444).label), `8c reverseGeocode Cairo -> 埃及`, 8);
+
+  const nyGcj = GE.gcj02ToWgs84(-74.006, 40.7128), paGcj = GE.gcj02ToWgs84(2.3522, 48.8566), jpGcj = GE.gcj02ToWgs84(139.6917, 35.6895);
+  assert(Math.hypot(nyGcj[0] + 74.006, nyGcj[1] - 40.7128) === 0 && Math.hypot(paGcj[0] - 2.3522, paGcj[1] - 48.8566) === 0 && Math.hypot(jpGcj[0] - 139.6917, jpGcj[1] - 35.6895) === 0,
+    `8d Overseas GCJ-02 0-shift in NY, Paris & Tokyo`, 8);
+  const pNY = GE.parseCoordInput("40.7128, -74.0060", "GCJ02"), pParis = GE.parseCoordInput("48.8566, 2.3522", "GCJ02");
+  assert(Boolean(pNY && pNY.swapped && Math.abs(pNY.coords[0] + 74.006) < 1e-4), `8d parseCoordInput NY Google lat,lng auto-swapped`, 8);
+  assert(Boolean(pParis && pParis.swapped && Math.abs(pParis.coords[0] - 2.3522) < 1e-4), `8d parseCoordInput Paris Google lat,lng auto-swapped`, 8);
+
+  mc.fitWorld();
+  assert(mc.view.scale >= 2.2 && mc.view.scale < 15, `8e fitWorld() unlocks global overview scale=${mc.view.scale.toFixed(2)}`, 8);
+  ok(`Global 240-country map (${CG.features.length} regions, 0 antimeridian tears), 22 world landmarks/IATA codes & fitWorld() verified.`);
+
+  // ROUND 9: Same-Day Mixed-Transport Sub-Legs & Outbound Multi-Currency FX Conversion
+  startRound(9, "Same-Day Mixed-Transport Sub-Legs & Outbound Multi-Currency FX Conversion");
+  assert(Boolean(PR.euro_alps && PR.euro_alps.days.length === 7), `9a Built-in euro_alps preset loaded (7 days)`, 9);
+
+  // 9a) Mixed-transport sub-legs on a single day (flight + drive + ferry)
+  const mixProj = IM.normalizeProject({
+    meta: { id: "mix_test", title: "同日混合交通测试" },
+    spots: [
+      { id: "M1", day: "D1", name: "北京大兴国际机场", short_name: "大兴机场", city: "北京市", coords: [116.4108, 39.5098] },
+      { id: "M2", day: "D1", name: "三亚凤凰国际机场", short_name: "三亚机场", city: "三亚市", coords: [109.4122, 18.3029] },
+      { id: "M3", day: "D1", name: "蜈支洲岛码头", short_name: "蜈支洲码头", city: "三亚市", coords: [109.7495, 18.3235] },
+      { id: "M4", day: "D1", name: "蜈支洲岛", short_name: "蜈支洲岛", city: "三亚市", coords: [109.7630, 18.3130] }
+    ],
+    days: [{
+      id: "D1_MIX", day: "D1", date_note: "5.1", name: "北京飞三亚 → 租车自驾码头 → 轮渡上岛",
+      transport_mode: "drive", color: "#0284c7", spot_ids: ["M1", "M2", "M3", "M4"],
+      leg_modes: [
+        { from_id: "M1", to_id: "M2", mode: "flight", transport_no: "MU5188" },
+        { from_id: "M2", to_id: "M3", mode: "drive", transport_no: "" },
+        { from_id: "M3", to_id: "M4", mode: "ferry", transport_no: "海岛快艇" }
+      ]
+    }],
+    expenses: {
+      enabled: true, baseCurrency: "CNY", fxRates: { EUR: 8.0, JPY: 0.05 },
+      categories: [
+        { name: "欧洲住宿", currency: "EUR", origAmount: 500 },
+        { name: "日本餐饮", currency: "JPY", origAmount: 40000 },
+        { name: "国内机票", currency: "CNY", origAmount: 3000, amount: 3000 }
+      ],
+      daily: [
+        { day: "D1", date: "5.1", route: "巴黎住宿", currency: "EUR", origAmount: 500 },
+        { day: "D2", date: "5.2", route: "东京怀石", currency: "JPY", origAmount: 40000 },
+        { day: "D3", date: "5.3", route: "往返机票", currency: "CNY", origAmount: 3000, amount: 3000 }
+      ]
+    }
+  });
+  GE.rebuildAllRoutesOfflineSync(mixProj, 20);
+  const mixLegs = mixProj.days[0].leg_renders || [];
+  assert(mixLegs.length === 3 && mixLegs[0].mode === "flight" && mixLegs[1].mode === "drive" && mixLegs[2].mode === "ferry",
+    `9a Same-day 3 mixed leg_renders: ${mixLegs.map(l => l.mode).join(" -> ")}`, 9);
+  assert(mixLegs[0].color === "#7c3aed" && mixLegs[0].dash === "9,6" && mixLegs[2].color === "#0891b2" && mixLegs[2].dash === "3,5" && !mixLegs[1].dash,
+    `9a Distinct per-leg colors & dash patterns (flight=#7c3aed/9,6, drive=solid, ferry=#0891b2/3,5)`, 9);
+
+  // Corridor pastel on mixed day should NOT color provinces under airplane (e.g. 湖北省/湖南省), only Sanya/Beijing
+  const mixSlice = GE.sliceGeoDataForProject(mixProj);
+  const mixPastelKeys = Object.keys(mixSlice.cityPastel || {});
+  assert(mixPastelKeys.some(k => k.includes("三亚")) && !mixPastelKeys.some(k => /武汉|长沙|南昌/.test(k)),
+    `9a Mixed-day corridor pastel ignores flight flyover cities (${JSON.stringify(mixPastelKeys)})`, 9);
+
+  const step2MixHtml = SP.renderStep2(mixProj, { expandedDayId: "D1_MIX" });
+  assert(step2MixHtml.includes('data-entity="dayLeg"') && step2MixHtml.includes("MU5188") && step2MixHtml.includes("海岛快艇"),
+    `9a Step 2 renders per-leg .seq-leg-row controls & transport numbers`, 9);
+
+  // 9b) Multi-currency FX conversion & Step 7 / Export / Round-trip
+  assert(mixProj.expenses.categories[0].amount === 4000 && mixProj.expenses.categories[1].amount === 2000 && mixProj.expenses.total === 9000,
+    `9b Multi-currency FX exact conversion: 500 EUR(x8)=4000 + 40000 JPY(x0.05)=2000 + 3000 CNY = ¥${mixProj.expenses.total}`, 9);
+  const step7MixHtml = SP.renderStep7(mixProj, {});
+  assert(step7MixHtml.includes('data-entity="fxRate"') && step7MixHtml.includes("EUR") && step7MixHtml.includes("JPY") && !/\bNaN\b|\bundefined\b/.test(step7MixHtml),
+    `9b Step 7 renders FX rate converter & dual-currency rows cleanly`, 9);
+
+  const mixExportHtml = EX.generateStandaloneHtml(mixProj, { sliceData: mixSlice, embedProjectJson: true });
+  checkHtml(mixExportHtml, "9c Mixed+FX Standalone HTML", 9);
+  assert(mixExportHtml.includes("MU5188") && mixExportHtml.includes("3,5") && mixExportHtml.includes("1 EUR") && mixExportHtml.includes("€500"),
+    `9c Exported HTML contains mixed leg badges, ferry dotted stroke, FX rate banner & dual-currency labels`, 9);
+
+  const mixRtJson = IM.importFromHtml(mixExportHtml);
+  const mixRtAst = IM.importFromHtml(EX.generateStandaloneHtml(mixProj, { sliceData: mixSlice, embedProjectJson: false }));
+  assert(mixRtJson.days[0].leg_modes.length === 3 && mixRtJson.expenses.fxRates.EUR === 8 && mixRtJson.expenses.categories[0].origAmount === 500,
+    `9c Lossless embedded JSON round-trip for leg_modes & multi-currency fxRates`, 9);
+  assert(mixRtAst.days[0].leg_renders.length === 3 && mixRtAst.expenses.fxRates.EUR === 8 && mixRtAst.expenses.categories[0].origAmount === 500,
+    `9c Lossless AST fallback round-trip for leg_renders & multi-currency fxRates`, 9);
+
+  // 9d) Intercontinental euro_alps preset export size & CORE/ALL bounds separation
+  const euroHtml = EX.generateStandaloneHtml(PR.euro_alps, { embedProjectJson: true });
+  checkHtml(euroHtml, "9d euro_alps Intercontinental Export", 9);
+  const euroKb = Buffer.byteLength(euroHtml, "utf8") / 1024;
+  const euroRb = JSON.parse((/const\s+REGION_BOUNDS\s*=\s*(\{[^\n;]+\});/.exec(euroHtml) || [])[1] || "null");
+  assert(euroKb < 750 && euroRb && (euroRb.ALL[2] - euroRb.ALL[0]) > 80 && (euroRb.CORE[2] - euroRb.CORE[0]) < 35,
+    `9d euro_alps smart intercontinental slicing (${euroKb.toFixed(0)} KB < 750 KB; ALL span=${(euroRb.ALL[2]-euroRb.ALL[0]).toFixed(1)}°, CORE span=${(euroRb.CORE[2]-euroRb.CORE[0]).toFixed(1)}°)`, 9);
+  ok(`Same-day mixed transport (flight+drive+ferry), 18-currency FX converter & euro_alps (${euroKb.toFixed(0)} KB) verified.`);
 
   console.log(`\n=== SUMMARY (${((Date.now() - t0) / 1000).toFixed(2)}s): ${total - failed}/${total} PASSED ===`);
   for (const [id, st] of Object.entries(rounds)) console.log(`  Round ${id}: ${st.passed} passed, ${st.failed} failed (${st.title})`);

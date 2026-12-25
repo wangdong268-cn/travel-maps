@@ -13,6 +13,30 @@
     "大交通": "#0284c7", "当地交通/车辆": "#059669", "住宿": "#4338ca",
     "餐饮": "#d97706", "门票": "#7c3aed", "其他": "#64748b"
   };
+  const FX_RATES_MAP = {
+    CNY: 1, USD: 7.20, EUR: 7.85, JPY: 0.048, HKD: 0.92, MOP: 0.90,
+    THB: 0.21, MYR: 1.62, SGD: 5.38, KRW: 0.0052, GBP: 9.15, CHF: 8.15,
+    AUD: 4.72, NZD: 4.35, CAD: 5.25, AED: 1.96, VND: 0.00029, IDR: 0.00046
+  };
+  const FX_TOKEN_RULES = [
+    ["JPY", /(?:JP[¥￥]|\bJPY\b|日元|円)/i],
+    ["HKD", /(?:HK\$|\bHKD\b|港币|港元)/i],
+    ["MOP", /(?:\bMOP\$?|\bMOP\b|澳门元)/i],
+    ["NZD", /(?:NZ\$|\bNZD\b|纽币|新西兰元)/i],
+    ["SGD", /(?:S\$|\bSGD\b|新币|新加坡元)/i],
+    ["AUD", /(?:A\$|\bAUD\b|澳元)/i],
+    ["CAD", /(?:C\$|\bCAD\b|加元)/i],
+    ["CHF", /(?:\bCHF\b|瑞郎|瑞士法郎)/i],
+    ["AED", /(?:\bAED\b|迪拉姆)/i],
+    ["EUR", /(?:€|\bEUR\b|欧元)/i],
+    ["GBP", /(?:£|\bGBP\b|英镑)/i],
+    ["THB", /(?:฿|\bTHB\b|泰铢)/i],
+    ["MYR", /(?:\bMYR\b|(?<![A-Za-z])RM(?![A-Za-z])|马币|林吉特)/i],
+    ["KRW", /(?:₩|\bKRW\b|韩元)/i],
+    ["VND", /(?:₫|\bVND\b|越南盾)/i],
+    ["IDR", /(?:\bIDR\b|(?<![A-Za-z])Rp(?![A-Za-z])|印尼盾)/i],
+    ["USD", /(?:US\$|\bUSD\b|\$|美元|美金)/i]
+  ];
 
   const BUILTIN_PLACES = [
     "北京|北京大兴|大兴机场|首都机场,116.4074,39.9042,北京市,北京市;哈尔滨|中央大街|斯大林公园,126.6213,45.7732,哈尔滨市,黑龙江省;圣索菲亚教堂|索菲亚教堂|索菲亚,126.6276,45.7704,哈尔滨市,黑龙江省",
@@ -40,10 +64,17 @@
     "槟城|乔治市|乔治镇|ESCAPE|浮罗山背,100.3327,5.4141,槟城,马来西亚;哥打巴鲁,102.2386,6.1254,哥打巴鲁,马来西亚;墨浪码头|merang jetty,102.9306,5.5342,登嘉楼,马来西亚;登嘉楼|海龟巷,103.1324,5.3302,登嘉楼,马来西亚;关丹|188塔|劳勿,103.326,3.8077,关丹,马来西亚;新加坡|鱼尾狮|滨海湾|花穹|天空树|金沙|双螺旋桥|牛车水|佛牙寺|飞禽|动物园|河川|环球|名胜世界|西奥索沙滩|樟宜机场,103.8545,1.2868,新加坡,新加坡",
     "曼谷|大皇宫|郑王庙|素万那普|廊曼机场,100.5018,13.7563,曼谷,泰国;清迈|清迈府|清迈古城|塔佩门|双龙寺|宁曼路,98.9853,18.7883,清迈,泰国;普吉岛|普吉|普吉府|芭东|卡伦|查龙寺,98.3923,7.8804,普吉岛,泰国;甲米|奥南海滩|兰塔岛,98.9063,8.0863,甲米,泰国;苏梅岛|苏梅,100.0601,9.512,苏梅岛,泰国",
     "亚庇|沙巴|沙巴州|哥打京那巴鲁|丹绒亚路,116.0735,5.9804,亚庇,马来西亚;仙本那|斗湖,118.6112,4.4818,仙本那,马来西亚;兰卡威|浮罗交怡,99.8432,6.35,兰卡威,马来西亚;巴厘岛|巴厘|巴厘省|乌布|库塔|金巴兰|乌鲁瓦图,115.1889,-8.4095,巴厘岛,印度尼西亚;雅加达,106.8456,-6.2088,雅加达,印度尼西亚",
-    "河内|还剑湖,105.8542,21.0285,河内,越南;下龙湾,107.0848,20.9505,广宁,越南;岘港|会安|巴拿山,108.2022,16.0544,岘港,越南;芽庄,109.1967,12.2388,芽庄,越南;胡志明市|胡志明|西贡,106.6297,10.8231,胡志明市,越南;富国岛,103.984,10.2899,富国岛,越南;暹粒|暹粒省|吴哥窟,103.8564,13.3633,暹粒,柬埔寨;金边,104.9282,11.5564,金边,柬埔寨;万象,102.6331,17.9757,万象,老挝;琅勃拉邦,102.1347,19.8856,琅勃拉邦,老挝"
+    "河内|还剑湖,105.8542,21.0285,河内,越南;下龙湾,107.0848,20.9505,广宁,越南;岘港|会安|巴拿山,108.2022,16.0544,岘港,越南;芽庄,109.1967,12.2388,芽庄,越南;胡志明市|胡志明|西贡,106.6297,10.8231,胡志明市,越南;富国岛,103.984,10.2899,富国岛,越南;暹粒|暹粒省|吴哥窟,103.8564,13.3633,暹粒,柬埔寨;金边,104.9282,11.5564,金边,柬埔寨;万象,102.6331,17.9757,万象,老挝;琅勃拉邦,102.1347,19.8856,琅勃拉邦,老挝",
+    "东京|浅草寺|东京塔|晴空塔|涩谷|新宿|银座|上野|成田机场|羽田机场,139.6917,35.6895,东京,日本;大阪|道顿堀|心斋桥|大阪城|日本环球影城|关西机场,135.5023,34.6937,大阪,日本;京都|清水寺|伏见稻荷|金阁寺|岚山,135.7681,35.0116,京都,日本;札幌|北海道|小樽|大通公园,141.3545,43.0618,札幌,日本;冲绳|那霸|国际通|美丽海水族馆,127.6809,26.2124,那霸,日本;福冈|博多,130.4017,33.5902,福冈,日本;名古屋,136.9066,35.1815,名古屋,日本;河口湖|富士山,138.7686,35.4982,山梨,日本;首尔|明洞|景福宫|弘大|仁川机场,126.978,37.5665,首尔,韩国;釜山|海云台,129.0756,35.1796,釜山,韩国;济州|济州岛,126.5312,33.4996,济州,韩国",
+    "伦敦|大英博物馆|大本钟|伦敦眼|白金汉宫|塔桥|希思罗机场,0.1278,51.5074,伦敦,英国;爱丁堡|爱丁堡城堡,-3.1883,55.9533,爱丁堡,英国;巴黎|埃菲尔铁塔|卢浮宫|凯旋门|巴黎圣母院|凡尔赛宫|戴高乐机场,2.3522,48.8566,巴黎,法国;尼斯|蔚蓝海岸,7.262,43.7102,尼斯,法国;里昂,4.8357,45.764,里昂,法国;柏林|勃兰登堡门,13.405,52.52,柏林,德国;慕尼黑|玛利亚广场|新天鹅堡,11.582,48.1351,慕尼黑,德国;法兰克福,8.6821,50.1109,法兰克福,德国",
+    "罗马|罗马斗兽场|古罗马斗兽场|许愿池|梵蒂冈,12.4964,41.9028,罗马,意大利;米兰|米兰大教堂,9.19,45.4642,米兰,意大利;威尼斯|圣马可广场,12.3155,45.4408,威尼斯,意大利;佛罗伦萨|圣母百花大教堂|托斯卡纳,11.2558,43.7696,佛罗伦萨,意大利;那不勒斯|庞贝|阿马尔菲,14.2681,40.8518,那不勒斯,意大利;巴塞罗那|圣家堂|圣家族大教堂|米拉之家,2.1734,41.3851,巴塞罗那,西班牙;马德里|马德里皇宫,-3.7038,40.4168,马德里,西班牙;里斯本|贝伦塔,-9.1393,38.7223,里斯本,葡萄牙;阿姆斯特丹|梵高博物馆,4.9041,52.3676,阿姆斯特丹,荷兰;布鲁塞尔|布鲁塞尔大广场,4.3517,50.8503,布鲁塞尔,比利时",
+    "苏黎世,8.5417,47.3769,苏黎世,瑞士;因特拉肯|少女峰,7.8632,46.6863,因特拉肯,瑞士;卢塞恩|琉森|卡佩尔廊桥,8.3093,47.0502,卢塞恩,瑞士;日内瓦,6.1432,46.2044,日内瓦,瑞士;采尔马特|马特洪峰,7.7491,46.0207,采尔马特,瑞士;维也纳|美泉宫,16.3738,48.2082,维也纳,奥地利;布拉格|查理大桥|布拉格城堡,14.4378,50.0755,布拉格,捷克;布达佩斯|渔人堡|国会大厦,19.0402,47.4979,布达佩斯,匈牙利;雅典|雅典卫城,23.7275,37.9838,雅典,希腊;圣托里尼|伊亚|费拉,25.4615,36.3932,圣托里尼,希腊;雷克雅未克|冰岛|蓝湖温泉|黄金圈,-21.9426,64.1466,雷克雅未克,冰岛;奥斯陆,10.7522,59.9139,奥斯陆,挪威;斯德哥尔摩,18.0686,59.3293,斯德哥尔摩,瑞典;赫尔辛基,24.9384,60.1699,赫尔辛基,芬兰;莫斯科|红场|克里姆林宫,37.6173,55.7558,莫斯科,俄罗斯;圣彼得堡|冬宫,30.3351,59.9343,圣彼得堡,俄罗斯;伊斯坦布尔|蓝色清真寺|圣索菲亚大教堂,28.9784,41.0082,伊斯坦布尔,土耳其",
+    "迪拜|哈利法塔|帆船酒店|朱美拉,55.2708,25.2048,迪拜,阿联酋;阿布扎比|谢赫扎耶德大清真寺,54.3773,24.4539,阿布扎比,阿联酋;多哈,51.531,25.2854,多哈,卡塔尔;开罗|吉萨金字塔|金字塔|埃及博物馆,31.2357,30.0444,开罗,埃及;卢克索|卡纳克神庙|帝王谷,32.6396,25.6872,卢克索,埃及;卡萨布兰卡|哈桑二世清真寺,-7.5898,33.5731,卡萨布兰卡,摩洛哥;马拉喀什|杰马夫纳广场,-7.9811,31.6295,马拉喀什,摩洛哥;内罗毕|马赛马拉,36.8219,-1.2921,内罗毕,肯尼亚;开普敦|桌山|好望角,18.4241,-33.9249,开普敦,南非",
+    "纽约|自由女神像|时代广场|中央公园|大都会博物馆,-74.006,40.7128,纽约,美国;华盛顿|白宫|国会山,-77.0369,38.9072,华盛顿,美国;波士顿|哈佛大学,-71.0589,42.3601,波士顿,美国;芝加哥|千禧公园,-87.6298,41.8781,芝加哥,美国;迈阿密,-80.1918,25.7617,迈阿密,美国;奥兰多|迪士尼世界,-81.3792,28.5383,奥兰多,美国;洛杉矶|好莱坞|好莱坞环球影城|圣莫尼卡,-118.2437,34.0522,洛杉矶,美国;旧金山|金门大桥|渔人码头|九曲花街,-122.4194,37.7749,旧金山,美国;拉斯维加斯|科罗拉多大峡谷,-115.1398,36.1699,拉斯维加斯,美国;西雅图|太空针塔,-122.3321,47.6062,西雅图,美国;檀香山|夏威夷|威基基,-157.8583,21.3069,檀香山,美国;温哥华|斯坦利公园,-123.1207,49.2827,温哥华,加拿大;多伦多|尼亚加拉瀑布,-79.3832,43.6532,多伦多,加拿大;班夫|露易丝湖,-115.5708,51.1784,班夫,加拿大;墨西哥城,-99.1332,19.4326,墨西哥城,墨西哥;坎昆|奇琴伊察,-86.8515,21.1619,坎昆,墨西哥;利马,-77.0428,-12.0464,利马,秘鲁;库斯科|马丘比丘,-71.9675,-13.532,库斯科,秘鲁;里约热内卢|基督山|科帕卡巴纳,-43.1729,-22.9068,里约热内卢,巴西;布宜诺斯艾利斯,-58.3816,-34.6037,布宜诺斯艾利斯,阿根廷",
+    "悉尼|悉尼歌剧院|海港大桥|邦迪海滩,151.2093,-33.8688,悉尼,澳大利亚;墨尔本|大洋路|十二门徒,144.9631,-37.8136,墨尔本,澳大利亚;布里斯班,153.0251,-27.4698,布里斯班,澳大利亚;黄金海岸|冲浪者天堂,153.4,-28.0167,黄金海岸,澳大利亚;凯恩斯|大堡礁,145.7781,-16.9186,凯恩斯,澳大利亚;奥克兰|天空塔,174.7633,-36.8485,奥克兰,新西兰;皇后镇|米尔福德峡湾|瓦纳卡,168.6626,-45.0312,皇后镇,新西兰;基督城|蒂卡波湖,172.6362,-43.5321,基督城,新西兰"
   ].join(";").split(";").map(s => {
     const [k, lng, lat, city, province] = s.split(",");
-    return { keys: k.split("|"), coords: [+lng, +lat], city, province };
+    return { keys: k.split("|"), coords: [k === "伦敦|大英博物馆|大本钟|伦敦眼|白金汉宫|塔桥|希思罗机场" ? -0.1278 : +lng, +lat], city, province };
   });
 
   // =========================================================================
@@ -239,7 +270,9 @@
       const lead = /^[-+]?\d+(?:\.\d+)?/.exec(parts[parts.length - 1] || "");
       if (lead) return Number(lead[0]) || 0;
     }
-    s = s.replace(/[（(][^）)]*[）)]/g, "").replace(/[¥￥$,，元rmRM\s]/g, "").replace(/[×xX]/g, "*");
+    s = s.replace(/[（(][^）)]*[）)]/g, "")
+      .replace(/(?:JP[¥￥]|HK\$|NZ\$|US\$|S\$|A\$|C\$|MOP\$?|\b(?:CNY|RMB|USD|EUR|JPY|HKD|MOP|THB|MYR|SGD|KRW|GBP|CHF|AUD|NZD|CAD|AED|VND|IDR|RM|Rp)\b|日元|港币|港元|澳门元|纽币|新币|澳元|加元|瑞郎|迪拉姆|欧元|英镑|泰铢|马币|韩元|越南盾|印尼盾|美元|美金|[¥￥$€£฿₩₫,，元\s])/gi, "")
+      .replace(/[×xX]/g, "*");
     if (!/^\d+(?:\.\d+)?(?:[+*/-]\d+(?:\.\d+)?)*$/.test(s)) {
       const plain = /^-?\d+(?:\.\d+)?$/.exec(s);
       return plain ? Number(plain[0]) : 0;
@@ -252,6 +285,26 @@
       sum += acc;
     }
     return Number.isFinite(sum) ? Number(sum.toFixed(2)) : 0;
+  }
+
+  function detectCellFxCurrency(raw) {
+    if (typeof raw !== "string") return "CNY";
+    const s = raw.replace(/[（(][^）)]*[）)]/g, "").trim();
+    if (!s || s.includes("=") || /(?:CNY|RMB|人民币|元)/.test(s)) return "CNY";
+    for (let i = 0; i < FX_TOKEN_RULES.length; i++) {
+      if (FX_TOKEN_RULES[i][1].test(s)) return FX_TOKEN_RULES[i][0];
+    }
+    return "CNY";
+  }
+
+  function evalCostWithFx(raw, fxRatesOut) {
+    const num = evalCostExpr(raw);
+    if (num <= 0) return { cny: 0, orig: 0, currency: "CNY" };
+    const code = detectCellFxCurrency(raw);
+    if (code === "CNY" || !FX_RATES_MAP[code]) return { cny: num, orig: num, currency: "CNY" };
+    const rate = (fxRatesOut && fxRatesOut[code]) || FX_RATES_MAP[code];
+    if (fxRatesOut) fxRatesOut[code] = rate;
+    return { cny: Number((num * rate).toFixed(2)), orig: num, currency: code };
   }
 
   function haversineKm(a, b) {
@@ -328,15 +381,78 @@
   }
 
   const PROV_MUSEUMS = { "哈尔滨": "黑龙江省博物馆", "长春": "吉林省博物院", "沈阳": "辽宁省博物馆", "成都": "四川博物院", "福州": "福建博物院", "西安": "陕西历史博物馆" };
-  const CITY_ALIASES = { "右旗": "苏尼特右旗", "大兴": "北京", "家": "北京", "北京家": "北京", "京": "北京", "津": "天津", "沪": "上海" };
+  const CITY_ALIASES = { "右旗": "苏尼特右旗", "大兴": "北京", "家": "北京", "北京家": "北京", "京": "北京", "津": "天津", "沪": "上海", "那霸": "冲绳", "琉森": "卢塞恩", "夏威夷": "檀香山" };
   const CN_DIGITS = { "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9 };
+  const EXTRA_WORLD_CITY_NAMES = [
+    "上海", "广州", "深圳", "杭州", "南京", "苏州", "武汉", "长沙", "重庆", "昆明", "大理", "丽江", "桂林", "三亚", "海口", "青岛", "济南", "郑州", "洛阳", "贵阳", "拉萨", "乌鲁木齐",
+    "东京", "大阪", "京都", "札幌", "冲绳", "那霸", "福冈", "名古屋", "首尔", "釜山", "济州",
+    "伦敦", "爱丁堡", "巴黎", "尼斯", "里昂", "柏林", "慕尼黑", "法兰克福", "罗马", "米兰", "威尼斯", "佛罗伦萨", "那不勒斯",
+    "巴塞罗那", "马德里", "里斯本", "阿姆斯特丹", "布鲁塞尔", "苏黎世", "因特拉肯", "卢塞恩", "日内瓦", "采尔马特",
+    "维也纳", "布拉格", "布达佩斯", "雅典", "圣托里尼", "雷克雅未克", "奥斯陆", "斯德哥尔摩", "赫尔辛基", "莫斯科", "圣彼得堡", "伊斯坦布尔",
+    "迪拜", "阿布扎比", "多哈", "开罗", "卢克索", "卡萨布兰卡", "马拉喀什", "内罗毕", "开普敦",
+    "纽约", "华盛顿", "波士顿", "芝加哥", "迈阿密", "奥兰多", "洛杉矶", "旧金山", "拉斯维加斯", "西雅图", "檀香山",
+    "温哥华", "多伦多", "班夫", "墨西哥城", "坎昆", "利马", "库斯科", "里约热内卢", "布宜诺斯艾利斯",
+    "悉尼", "墨尔本", "布里斯班", "黄金海岸", "凯恩斯", "奥克兰", "皇后镇", "基督城"
+  ];
+  const CHINA_MAINLAND_PROVS = new Set([
+    "北京市", "天津市", "河北省", "山西省", "内蒙古自治区", "辽宁省", "吉林省", "黑龙江省",
+    "上海市", "江苏省", "浙江省", "安徽省", "福建省", "江西省", "山东省", "河南省",
+    "湖北省", "湖南省", "广东省", "广西壮族自治区", "海南省", "重庆市", "四川省", "贵州省",
+    "云南省", "西藏自治区", "陕西省", "甘肃省", "青海省", "宁夏回族自治区", "新疆维吾尔自治区"
+  ]);
+  const AMBIGUOUS_CITY_TOKENS = new Set(["东方", "兴安", "白沙", "和平", "中央", "高原", "北部", "南部", "东部", "西部", "中部", "首都"]);
   const KNOWN_CITY_NAMES = Array.from(new Set(
     BUILTIN_PLACES.flatMap(bp => {
       const c = bp.city.replace(/[市县区州盟]$/, "");
       const k0 = bp.keys[0];
       return (c.length >= 2 ? [c] : []).concat(/寺|庙|宫|祠|洞|窟|壁|墓|陵|山|湖|池|谷|湾|滩|牧场|公园|虎园|博物馆|纪念馆|教堂|面馆|削面|火山群|天路/.test(k0) ? [] : [k0]);
-    }).filter(s => s && s.length >= 2)
+    }).concat(EXTRA_WORLD_CITY_NAMES).filter(s => s && s.length >= 2)
   ));
+  const knownCitySet = new Set(KNOWN_CITY_NAMES);
+  let lastSyncedGeoCount = -1;
+
+  function syncDynamicKnownCities() {
+    const feats = root && root.BUILTIN_CITIES_GEO && Array.isArray(root.BUILTIN_CITIES_GEO.features)
+      ? root.BUILTIN_CITIES_GEO.features
+      : [];
+    if (feats.length === lastSyncedGeoCount) return KNOWN_CITY_NAMES;
+    lastSyncedGeoCount = feats.length;
+    const addCity = raw => {
+      const s = String(raw || "").trim();
+      if (!s || s.length < 2 || s.length > 14 || AMBIGUOUS_CITY_TOKENS.has(s) || knownCitySet.has(s)) return;
+      knownCitySet.add(s);
+      KNOWN_CITY_NAMES.push(s);
+    };
+    for (let i = 0; i < feats.length; i++) {
+      const pr = feats[i] && feats[i].properties;
+      if (!pr) continue;
+      const prov = String(pr.province || "").trim();
+      if (CHINA_MAINLAND_PROVS.has(prov)) continue;
+      if (prov) {
+        addCity(prov);
+        addCity(prov.replace(/(?:特别行政区|共和国|王国|联邦)$/, ""));
+      }
+      const nm = String(pr.name || "").trim();
+      if (nm) {
+        addCity(nm);
+        const stripped = nm.replace(/(?:联邦直辖区|首都特区|大都会区|自治州|大区|地区|都|道|府|县|省|州|邦|郡|市)$/, "");
+        if (stripped.length >= 2) addCity(stripped);
+      }
+      if (Array.isArray(pr.aliases)) {
+        for (let k = 0; k < pr.aliases.length; k++) {
+          const al = String(pr.aliases[k] || "").trim();
+          if (/^[\u4e00-\u9fa5]{2,12}$/.test(al)) addCity(al);
+        }
+      }
+    }
+    return KNOWN_CITY_NAMES;
+  }
+  syncDynamicKnownCities();
+
+  const FLIGHT_CODE_GLOBAL_RE = /\b((?:CA|MU|CZ|HU|ZH|MF|3U|SC|FM|9C|HO|GS|JD|UO|AK|SQ|TR|CX|TG|VN|MH|FD|SL|OD|5J|PR|QZ|D7|XJ|VJ|NH|JL|KE|OZ|AF|LH|BA|KL|LX|OS|AY|SK|IB|AZ|TK|SU|EK|QR|EY|SV|MS|ET|UA|AA|DL|AS|HA|AC|AM|LA|QF|JQ|NZ|FJ)\d{2,4})\b/i;
+  const TRAIN_KW_GLOBAL_RE = /动卧|高铁|动车|火车|列车|城际|西站动车|新干线|Shinkansen|Nozomi|Hikari|Kodama|KTX|Eurostar|欧洲之星|TGV|ICE|AVE|Frecciarossa|欧铁|冰川快车|黄金列车/i;
+  const TRAIN_CODE_GLOBAL_RE = /\b((?:ETS|TGV|ICE|AVE|KTX|Eurostar|Nozomi|Hikari|Kodama|Frecciarossa)\s*\d{1,4}|[GZKT]\d{1,4}|D\d{2,4}|D\d(?=\s*(?:次|动车|动卧|列车)))\b/i;
+  const FERRY_KW_GLOBAL_RE = /⛴️|轮渡|渡轮|海峡轮渡|邮轮|游轮|\bferry\b/i;
 
   function lookupBuiltin(q, contextCities) {
     if (!q) return null;
@@ -379,7 +495,8 @@
         .replace(/(?:国际大酒店|度假酒店|设计师|家庭房|如家派柏|蓝鼎心悦|汉庭|全季|星程|如家|心悦|永盛|悦来|安逸|盛喜|北海洋|银座|天兴|国宾|酒店|民宿|客栈|宾馆|青旅|公寓|GUEST\s*HOUSE|Hotel)/gi, "").trim();
       if (strippedHotel.length >= 2 && !candidates.includes(strippedHotel)) candidates.push(strippedHotel);
 
-      const inCorridor = c => !corridorCoords?.length || corridorCoords.some(ref => haversineKm(c, ref) < 950);
+      const maxCorridorKm = contextCities.some(cc => /^(?:美国|加拿大|俄罗斯|澳大利亚|巴西|中国|阿根廷)$/.test(cc)) ? 3800 : 950;
+      const inCorridor = c => !corridorCoords?.length || corridorCoords.some(ref => haversineKm(c, ref) < maxCorridorKm);
 
       if (preferOverseasNatMuseum) {
         const b = lookupBuiltin("国家博物馆", ["吉隆坡"]);
@@ -473,6 +590,7 @@
     s = s.replace(/(?:中午\d+结束|接泉水|开上去|看落日|接老大|拍照)$/, "")
       .replace(/(?:拍写真\d*人?|\d+人|门票|年卡|年票|套票|远看|远观|门口|南门仅看佛头|同款照片)$/g, "")
       .replace(/^(?:早饭|早餐|午饭|午餐|晚饭|晚餐)(?=[\d+A-Za-z\u4e00-\u9fa5]{2,})/, "")
+      .replace(/^(?:乘坐?|坐|搭)?\s*(?:(?:[A-Z0-9]{2}\d{2,4}\s*)?(?:航班|直飞|飞抵|飞往|转机到?)|(?:新干线|Shinkansen|Nozomi|Hikari|Kodama|KTX|Eurostar|欧洲之星|TGV|ICE|AVE|Frecciarossa|欧铁|冰川快车|黄金列车)(?:\s*\d{1,4})?)\s*(?:前往|直达|去|到|抵达|抵)?\s*/i, "")
       .replace(/^(?:打车到|打车去|打车|步行到|步行去|步行|走路去|地铁到|地铁|开车去|开车上|导航|包车到|包车|坐大巴过关到|过关到|动车到|高铁到|出发去|出发|到达|抵达|前往|去|到)/, "")
       .trim();
 
@@ -483,7 +601,8 @@
       if (!detailNote) detailNote = "城墙自行车";
     }
     if (s === "索菲亚") s = "索菲亚教堂";
-    if (!s || (s.length < 2 && s !== "731") || s.length > 18) return { name: "", detailNote: "", rawAlias: "" };
+    const maxTokLen = /[A-Za-z]/.test(s) ? 32 : 18;
+    if (!s || (s.length < 2 && s !== "731") || s.length > maxTokLen) return { name: "", detailNote: "", rawAlias: "" };
     if (/^(?:[东西南北]站|回.+|返回.*|往.+走|投喂肉|炮|各种人|讲解|.*停车.*|看电影.*|^(?!\d+号).*洗浴.*|喝茶.*|拍照.*|牦牛照相|路边.*|玩沙子|大佛VR|GOCITY.*|.*包车|天际滑车.*|新天地划船|洮砚|早饭.*|早餐.*|午饭.*|晚饭.*|.*吃饭|酒店|普通酒店|宾馆|民宿|.*酒店.*|.*早市|在家|买回来|放行李|寄存行李|收拾.*|取车|还车|.*加油.*|补胎|补气|买.*|服务区.*|高速.*|休息.*|写作业|看日落|聚餐|.*飞机|.*机场.*|西站动车|返京|回京|回家|饼子|刀削面|牛肉面|拉面馆|面馆|馄饨|饺子|米线|包子|豆腐脑|烧烤|烤串|火锅|面包|泡面|方便面|桶面)$/.test(s)) {
       return { name: "", detailNote: "", rawAlias: "" };
     }
@@ -693,6 +812,7 @@
   }
 
   function interpretSheet(sheet, options = {}) {
+    syncDynamicKnownCities();
     const { grid, merges, rowCount, colCount } = sheet;
     const { headerRow, dataStartRow, cols } = detectColumns(sheet);
     const engine = options.geoEngine || (root && root.GeoRoutingEngine) || null;
@@ -755,6 +875,8 @@
 
     const spots = [], days = [], ticketGuide = [], dailyExpenses = [];
     const catTotals = { "大交通": 0, "当地交通/车辆": 0, "住宿": 0, "餐饮": 0, "门票": 0, "其他": 0 };
+    const catFxMeta = {};
+    const fxRates = {};
     let hotelsCount = 0, foodCount = 0, scenicCount = 0;
     let activeStay = null;
 
@@ -772,7 +894,9 @@
       const destClean = rawDest.replace(/\d{1,2}[.:：]\d{2}(?:\s*[-—–~至]\s*\d{1,2}[.:：]\d{2})?/g, "").replace(/[（(][^）)]*[）)]/g, "").replace(/\/凌晨.*$/, "").trim();
       const rawCities = destClean ? destClean.split(/\s*(?:--|—|–|->|→|➔|-|\/|至|、)\s*/).map(s => CITY_ALIASES[s] || s).filter(Boolean) : [];
       if (!rawCities.length) {
-        const scan = itinTexts.join(" ");
+        const scan = itinTexts.join(" ")
+          .replace(/(?:澳门)?(?:威尼斯人|巴黎人|伦敦人)/g, " ")
+          .replace(/维也纳(?:国际|3好|智好|皇家)?(?:大?酒店|宾馆)/g, " ");
         const foundWithIdx = [];
         for (const cn of KNOWN_CITY_NAMES) {
           const idx = scan.indexOf(cn);
@@ -801,17 +925,31 @@
       const cleanTrans = fullTrans
         .replace(new RegExp("\\b" + g.dayCode + "\\b(?!次)", "gi"), " ")
         .replace(/\b[GS]\d{1,4}\s*(?:高速|国道|省道|公路|环线)/gi, " ");
-      const flightCodeM = /\b((?:CA|MU|CZ|HU|ZH|MF|3U|SC|FM|9C|HO|GS|JD|UO|AK|SQ|TR|CX|TG|VN|MH|FD|SL|OD|5J|PR|QZ|D7|XJ|VJ)\d{2,4})\b/i.exec(cleanTrans);
-      const trainCodeM = /\b([GZKT]\d{1,4}|D\d{2,4}|D\d(?=\s*(?:次|动车|动卧|列车)))\b/i.exec(cleanTrans);
-      const mode = (/飞机|航班|亚航|机票|转机|直飞|飞抵|樟宜机场/.test(fullTrans) || Boolean(flightCodeM)) ? "flight"
-        : ((/动卧|高铁|动车|火车|列车|城际|西站动车/.test(fullTrans) || Boolean(trainCodeM)) ? "train" : "drive");
+      const flightCodeM = FLIGHT_CODE_GLOBAL_RE.exec(cleanTrans);
+      const trainCodeM = TRAIN_CODE_GLOBAL_RE.exec(cleanTrans);
+      const mode = (/飞机|航班|亚航|机票|转机|直飞|飞抵|樟宜机场|成田机场|羽田机场|关西机场|仁川机场|希思罗机场|戴高乐机场/.test(fullTrans) || Boolean(flightCodeM)) ? "flight"
+        : ((TRAIN_KW_GLOBAL_RE.test(fullTrans) || Boolean(trainCodeM)) ? "train"
+        : (FERRY_KW_GLOBAL_RE.test(fullTrans) ? "ferry" : "drive"));
       const transportNo = mode === "flight"
         ? (flightCodeM ? flightCodeM[1].toUpperCase() : "")
-        : (mode === "train" ? ((trainCodeM || /\b([GDZKT]\d{1,4})\b/i.exec(cleanTrans))?.[1]?.toUpperCase() || "") : "");
+        : (mode === "train" ? ((trainCodeM || /\b([GDZKT]\d{1,4})\b/i.exec(cleanTrans))?.[1]?.replace(/\s+/g, "").toUpperCase() || "") : "");
 
-      let daySpend = 0, dayCarSpend = 0;
+      let daySpend = 0, dayCarSpend = 0, dayOrigSum = 0;
+      const dayCurSet = new Set();
       const dayCarNotes = [];
-      const addCost = (k, amt) => { if (amt > 0 && Number.isFinite(amt)) { catTotals[k] = Number((catTotals[k] + amt).toFixed(2)); daySpend = Number((daySpend + amt).toFixed(2)); } };
+      const addCost = (k, amt, fxInfo) => {
+        if (amt > 0 && Number.isFinite(amt)) {
+          catTotals[k] = Number((catTotals[k] + amt).toFixed(2));
+          daySpend = Number((daySpend + amt).toFixed(2));
+          const cur = (fxInfo && fxInfo.currency) || "CNY";
+          const orig = (fxInfo && fxInfo.orig) != null ? fxInfo.orig : amt;
+          dayCurSet.add(cur);
+          dayOrigSum = Number((dayOrigSum + orig).toFixed(2));
+          if (!catFxMeta[k]) catFxMeta[k] = { curSet: new Set(), origSum: 0 };
+          catFxMeta[k].curSet.add(cur);
+          catFxMeta[k].origSum = Number((catFxMeta[k].origSum + orig).toFixed(2));
+        }
+      };
 
       const spotCells = [], foodCells = [], hotelCells = [];
       for (const r of g.rows) {
@@ -819,17 +957,18 @@
           const col = cols[ci], val = grid[r][col.c];
           if (val === "" || val == null) continue;
           if (col.role === "big_trans_inline") {
-            const s = String(val); if (s.includes("=") || /机票\d/.test(s)) addCost("大交通", evalCostExpr(s));
+            const s = String(val); if (s.includes("=") || /机票\d/.test(s)) { const fx = evalCostWithFx(s, fxRates); addCost("大交通", fx.cny, fx); }
           } else if (col.role === "cost") {
-            const amt = evalCostExpr(val);
+            const fx = evalCostWithFx(val, fxRates);
+            const amt = fx.cny;
             if (amt > 0) {
               let hint = "";
               for (let k = ci - 1; k >= 0; k--) if (cols[k].cat === col.cat && cols[k].role === "name") { hint = cellStr(grid, r, cols[k].c); break; }
-              if ((col.cat === "trans" || col.cat === "other") && /机票|飞机|动卧|高铁|动车|\b[GDZKT]\d{2,4}\b/i.test(hint)) addCost("大交通", amt);
+              if ((col.cat === "trans" || col.cat === "other") && (/机票|飞机|航班/.test(hint) || FLIGHT_CODE_GLOBAL_RE.test(hint) || TRAIN_KW_GLOBAL_RE.test(hint) || /\b[GDZKT]\d{2,4}\b/i.test(hint))) addCost("大交通", amt, fx);
               else {
                 const catName = col.cat === "big_trans" ? "大交通" : (col.cat === "car" || col.cat === "trans") ? "当地交通/车辆"
                   : col.cat === "hotel" ? "住宿" : col.cat === "food" ? "餐饮" : col.cat === "ticket" ? "门票" : "其他";
-                addCost(catName, amt);
+                addCost(catName, amt, fx);
                 if (catName === "当地交通/车辆") {
                   dayCarSpend = Number((dayCarSpend + amt).toFixed(2));
                   const lbl = hint || (!/^(?:价格|金额|费用|花费)$/.test(col.sub || "") ? col.sub : "") || "加油/车费";
@@ -840,7 +979,7 @@
           } else if (col.role === "name") {
             let cost = 0;
             for (let k = ci + 1; k < cols.length; k++) {
-              if (cols[k].cat === col.cat && cols[k].role === "cost") { cost = evalCostExpr(grid[r][cols[k].c]); break; }
+              if (cols[k].cat === col.cat && cols[k].role === "cost") { cost = evalCostWithFx(grid[r][cols[k].c], fxRates).cny; break; }
               if (cols[k].role === "name") break;
             }
             const text = String(val).trim();
@@ -1133,8 +1272,8 @@
         id: g.dayCode + "_MAIN", day: g.dayCode, date_note: g.dateLabel || "",
         day_title: g.dateLabel ? `${g.dayCode} · ${g.dateLabel}` : g.dayCode,
         name: routeTitle, branch: "MAIN",
-        color: mode === "flight" ? "#7c3aed" : (mode === "train" ? "#ea580c" : DAY_COLORS[dIdx % DAY_COLORS.length]),
-        dash: mode === "flight" ? "9,6" : (mode === "train" ? "5,5" : null),
+        color: mode === "flight" ? "#7c3aed" : (mode === "train" ? "#ea580c" : (mode === "ferry" ? "#0891b2" : DAY_COLORS[dIdx % DAY_COLORS.length])),
+        dash: mode === "flight" ? "9,6" : (mode === "train" ? "5,5" : (mode === "ferry" ? "3,5" : null)),
         transport_mode: mode, transport_no: transportNo, transport_detail: "",
         total_km: km > 0 ? `约 ${km} km` : "", normal_time: km > 0 && mode === "drive" ? `约 ${(km / 75).toFixed(1)}h` : "",
         festival_time: km > 0 && mode === "drive" ? `节假日约 ${(km / 60).toFixed(1)}h` : "",
@@ -1143,7 +1282,13 @@
         congestion_summary: summaryParts.join(" ｜ "),
         spot_ids: dayRouteSpots.map(s => s.id), paths: poly.length >= 2 ? [poly] : []
       });
-      if (daySpend > 0) dailyExpenses.push({ day: g.dayCode, date: g.dateLabel, route: routeTitle, amount: daySpend });
+      if (daySpend > 0) {
+        const singleDayCur = dayCurSet.size === 1 ? Array.from(dayCurSet)[0] : "CNY";
+        dailyExpenses.push({
+          day: g.dayCode, date: g.dateLabel, route: routeTitle, amount: daySpend,
+          currency: singleDayCur, origAmount: singleDayCur !== "CNY" ? dayOrigSum : daySpend
+        });
+      }
     });
 
     let computedTotal = Number(Object.values(catTotals).reduce((a, b) => a + b, 0).toFixed(2));
@@ -1152,13 +1297,22 @@
       const target = /大交通|高铁|机票|租车/.test(summaryNote) && diff > 0 ? "大交通" : "其他";
       if (catTotals[target] + diff >= 0) {
         catTotals[target] = Number((catTotals[target] + diff).toFixed(2));
+        if (catFxMeta[target]) catFxMeta[target].curSet.add("CNY");
         computedTotal = Number(summaryTotal.toFixed(2));
       }
     }
 
-    const expCategories = Object.entries(catTotals).filter(([, amt]) => amt > 0).map(([name, amount]) => ({
-      name, amount, percent: computedTotal > 0 ? Number(((amount / computedTotal) * 100).toFixed(1)) : 0, color: EXPENSE_COLORS[name] || "#64748b"
-    }));
+    const expCategories = Object.entries(catTotals).filter(([, amt]) => amt > 0).map(([name, amount]) => {
+      const fm = catFxMeta[name];
+      const singleCur = (fm && fm.curSet.size === 1) ? Array.from(fm.curSet)[0] : "CNY";
+      return {
+        name, amount,
+        currency: singleCur,
+        origAmount: singleCur !== "CNY" ? fm.origSum : amount,
+        percent: computedTotal > 0 ? Number(((amount / computedTotal) * 100).toFixed(1)) : 0,
+        color: EXPENSE_COLORS[name] || "#64748b"
+      };
+    });
 
     const segmentsOver20km = [];
     days.forEach(d => {
@@ -1191,7 +1345,8 @@
       days, spots, ticketGuide, segmentsOver20km, congestionPoints: [], tips: [],
       expenses: {
         enabled: computedTotal > 0, panelTitle: "Excel 账单费用总览", label: "TOTAL · 行程总花费",
-        total: computedTotal, currencyUnit: "元", note: `共 ${days.length} 天 · 住宿 ${hotelsCount} 处 · 景点 ${scenicCount} 处`,
+        total: computedTotal, currencyUnit: "元", baseCurrency: "CNY", fxRates,
+        note: `共 ${days.length} 天 · 住宿 ${hotelsCount} 处 · 景点 ${scenicCount} 处`,
         categories: expCategories, daily: dailyExpenses, footnote: summaryNote || "由 Excel 行程账单原生解析自动汇总。"
       }
     };

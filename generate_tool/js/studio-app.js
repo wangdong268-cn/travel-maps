@@ -15,7 +15,8 @@
   anhui: "# 五一皖南古村3日自驾\nD1 (5.1)：南京 -> 敬亭山（门票50元） -> 中国宣纸文化园（门票60元，需预约） -> 住泾县民宿 ¥460\nD2 (5.2)：泾县 -> 桃岭六道弯 -> 宏村（门票104元） -> 住宏村客栈 ¥580\nD3 (5.3)：宏村 -> 西递（门票104元） -> 屯溪老街（免费） -> 返程",
   shandong: "# 济南泰山曲阜3日游\nD1 (4.3)：北京 -> 趵突泉（门票40元） -> 大明湖 -> 住济南酒店 ¥420\nD2 (4.4)：济南 -> 泰山（门票115元，提前预约） -> 住泰安民宿 ¥480\nD3 (4.5)：泰安 -> 曲阜三孔（门票140元，需预约） -> 返程",
   ganqing: "# 敦煌张掖4日环线\nD1 (7.10)：西宁 -> 青海湖（门票90元） -> 茶卡盐湖（门票60元） -> 住德令哈酒店 ¥380\nD2 (7.11)：德令哈 -> 水上雅丹（门票120元） -> 住敦煌酒店 ¥520\nD3 (7.12)：莫高窟（门票238元，需预约） -> 鸣沙山月牙泉（门票110元） -> 住敦煌酒店 ¥520\nD4 (7.13)：敦煌 -> 张掖七彩丹霞（门票93元） -> 住张掖酒店 ¥360",
-  sea: "# 新马泰·巴厘岛跨国海岛5日游\nD1 (2.5)：樟宜机场 -> 鱼尾狮公园 -> 滨海湾花园（门票260元，需预约） -> 住滨海湾金沙酒店 ¥2600\nD2 (2.6)：圣淘沙环球影城（门票430元，提前预约） -> 牛车水 -> 住滨海湾金沙酒店 ¥2600\nD3 (2.7)：新加坡 ✈️ SQ106 直飞吉隆坡 -> 粉红清真寺 -> 吉隆坡双子塔（门票150元） -> 住吉隆坡市中心酒店 ¥780\nD4 (2.8)：吉隆坡 ✈️ AK1920 直飞普吉岛 -> 芭东海滩 -> 神仙半岛 -> 住芭东海景酒店 ¥680\nD5 (2.9)：普吉岛 ✈️ FD3002 飞曼谷 -> 曼谷大皇宫（门票110元） -> 郑王庙 -> 素万那普机场返程"
+  sea: "# 新马泰·巴厘岛跨国海岛5日游\nD1 (2.5)：樟宜机场 -> 鱼尾狮公园 -> 滨海湾花园（门票260元，需预约） -> 住滨海湾金沙酒店 ¥2600\nD2 (2.6)：圣淘沙环球影城（门票430元，提前预约） -> 牛车水 -> 住滨海湾金沙酒店 ¥2600\nD3 (2.7)：新加坡 ✈️ SQ106 直飞吉隆坡 -> 粉红清真寺 -> 吉隆坡双子塔（门票150元） -> 住吉隆坡市中心酒店 ¥780\nD4 (2.8)：吉隆坡 ✈️ AK1920 直飞普吉岛 -> 芭东海滩 -> 神仙半岛 -> 住芭东海景酒店 ¥680\nD5 (2.9)：普吉岛 ✈️ FD3002 飞曼谷 -> 曼谷大皇宫（门票110元） -> 郑王庙 -> 素万那普机场返程",
+  world: "# 日本关东·富士山·关西新干线6日游\nD1 (4.1)：北京 ✈️ NH962 直飞东京羽田机场 -> 浅草寺 -> 东京塔（门票JP¥1200） -> 住新宿酒店 ¥950\nD2 (4.2)：东京 -> 镰仓高校前 -> 河口湖富士山全景 -> 住箱根芦之湖温泉酒店 ¥1680\nD3 (4.3)：新干线前往京都 -> 伏见稻荷大社 -> 清水寺（门票JP¥500） -> 住京都酒店 ¥920\nD4 (4.4)：京都 -> 奈良公园 -> 大阪城 -> 道顿堀 -> 住大阪心斋桥酒店 ¥880\nD5 (4.5)：日本环球影城USJ（门票JP¥8600，提前预约） -> 住大阪心斋桥酒店 ¥880\nD6 (4.6)：大阪关西机场 ✈️ NH979 返程北京"
  };
 
  const $ = id => document.getElementById(id);
@@ -68,6 +69,7 @@
    (proj.days || []).length || (proj.spots || []).length || (proj.segmentsOver20km || []).length ||
    (proj.ticketGuide || []).length || (proj.congestionPoints || []).length || (proj.tips || []).length ||
    (m.ticketAlarmBanner?.items || []).length || (ex.categories || []).length || (ex.daily || []).length ||
+   Object.keys(ex.fxRates || {}).length ||
    Number(ex.total) || m.brandTitle || m.title || m.startDate || m.coverImage || m.travelers || m.subtitle
   );
  }
@@ -187,7 +189,21 @@
  }
 
  const ensureAlarm = () => { const b = P.meta.ticketAlarmBanner || (P.meta.ticketAlarmBanner = { enabled: true, title: "⏰ 核心抢票日历闹钟", items: [] }); b.enabled = true; b.items = b.items || []; return b; };
- const ensureExp = () => { const e = P.expenses || (P.expenses = { enabled: true, panelTitle: "费用总览", currencyUnit: "元", categories: [], daily: [] }); e.categories = e.categories || []; e.daily = e.daily || []; return e; };
+ const fxTable = () => SP()?.FX_DEFAULTS || IM()?.FX_DEFAULTS || { CNY: { code: "CNY", name: "人民币", sym: "¥", rate: 1 } };
+ const fxRateOf = (exp, code) => {
+  const c = String(code || "CNY").toUpperCase();
+  if (c === "CNY") return 1;
+  return Number(exp?.fxRates?.[c]) || fxTable()[c]?.rate || 1;
+ };
+ const fmtMoney = n => SP()?.fmtMoney ? SP().fmtMoney(n) : (Number(n) || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+ const ensureExp = () => {
+  const e = P.expenses || (P.expenses = { enabled: true, panelTitle: "费用总览", currencyUnit: "元", baseCurrency: "CNY", fxRates: {}, categories: [], daily: [] });
+  e.categories = e.categories || [];
+  e.daily = e.daily || [];
+  e.baseCurrency = e.baseCurrency || "CNY";
+  e.fxRates = (e.fxRates && typeof e.fxRates === "object") ? e.fxRates : {};
+  return e;
+ };
 
  function onBind(el, isChg) {
   const bind = el.dataset.bind; if (!bind || !P) return;
@@ -241,16 +257,65 @@
     if (isChg) mapCtrl?.renderDayPills();
    } else if (f === "transport_mode") {
     d.transport_mode = val;
-    d.dash = val === "flight" ? "9,6" : (val === "train" ? "5,5" : null);
-    d.color = val === "flight" ? "#7c3aed" : (val === "train" ? "#ea580c" : "#0284c7");
+    d.dash = val === "flight" ? "9,6" : (val === "train" ? "5,5" : (val === "ferry" ? "3,5" : null));
+    d.color = val === "flight" ? "#7c3aed" : (val === "train" ? "#ea580c" : (val === "ferry" ? "#0891b2" : "#0284c7"));
     const sw = qAttr("data-day-card", d.id)?.querySelector('input[type="color"][data-field="color"]');
     if (sw) sw.value = d.color;
+    if (isChg && GE()?.rebuildDayRouteOfflineSync) GE().rebuildDayRouteOfflineSync(P, d, 20);
     updDayDom(d);
     if (isChg) { render(); syncLater(); return; }
    } else {
     d[f] = f === "dash" ? (val || null) : val;
+    if (f === "color" && Array.isArray(d.leg_renders) && d.leg_renders.length) {
+     const distinct = new Set(d.leg_renders.map(l => l.mode || "drive"));
+     d.leg_renders.forEach(lr => {
+      if ((distinct.size <= 1 && lr.mode === (d.transport_mode || "drive")) || (lr.mode === "drive" && (d.transport_mode || "drive") === "drive")) {
+       lr.color = val;
+      }
+     });
+    } else if (f === "transport_no" && Array.isArray(d.leg_renders) && d.leg_renders.length) {
+     const lms = Array.isArray(d.leg_modes) ? d.leg_modes : [];
+     d.leg_renders.forEach(lr => {
+      if (lr.mode === (d.transport_mode || "drive")) {
+       const ov = lms.find(m => m && String(m.from_id) === String(lr.from_id) && String(m.to_id) === String(lr.to_id));
+       if (!ov || !ov.mode || ov.mode === "inherit") lr.transport_no = String(val || "").trim();
+      }
+     });
+    }
     updDayDom(d);
     if (isChg && f === "branch") mapCtrl?.renderDayPills();
+   }
+  } else if (ent === "dayLeg") {
+   const d = byId(P.days, ds.dayId); if (!d) return;
+   const lms = Array.isArray(d.leg_modes) ? d.leg_modes : (d.leg_modes = []);
+   const fId = String(ds.fromId || ""), tId = String(ds.toId || ""), lIdx = +ds.legIdx || 0;
+   let ov = lms.find(m => m && String(m.from_id) === fId && String(m.to_id) === tId);
+   if (!ov && lms[lIdx] && (!lms[lIdx].from_id || !lms[lIdx].to_id)) {
+    ov = lms[lIdx]; ov.from_id = fId; ov.to_id = tId;
+   }
+   if (!ov) {
+    ov = { from_id: fId, to_id: tId, mode: "inherit", transport_no: "" };
+    lms.push(ov);
+   }
+   if (f === "mode") {
+    ov.mode = val;
+    if (isChg) {
+     if (GE()?.rebuildDayRouteOfflineSync) GE().rebuildDayRouteOfflineSync(P, d, 20);
+     else if (GE()?.rebuildAllRoutesOfflineSync) GE().rebuildAllRoutesOfflineSync(P, 20);
+     updDayDom(d);
+     render();
+     syncLater();
+     return;
+    }
+   } else if (f === "transport_no") {
+    ov.transport_no = val;
+    if (Array.isArray(d.leg_renders)) {
+     const lr = d.leg_renders.find(x => x && String(x.from_id) === fId && String(x.to_id) === tId) || d.leg_renders[lIdx];
+     if (lr) lr.transport_no = String(val || "").trim();
+    }
+    updDayDom(d);
+    syncLater();
+    return;
    }
   } else if (ent === "segment") {
    const sg = byId(P.segmentsOver20km, ds.id); if (!sg) return;
@@ -289,12 +354,94 @@
    pm[c][f] = val; if (P.geoSlice?.cityPastel) P.geoSlice.cityPastel[c] = Object.assign({}, pm[c]);
   } else if (ent === "alarmItem") {
    ensureAlarm().items[+ds.idx] = val;
+  } else if (ent === "fxRate") {
+   const exp = ensureExp(), code = String(ds.code || "").toUpperCase(), r = +val;
+   if (code && r > 0 && Number.isFinite(r)) {
+    exp.fxRates[code] = r;
+    const hEl = qAttr("data-fx-row", code)?.querySelector(".fx-rate-hint");
+    if (hEl) hEl.textContent = SP()?.fxSmallUnitHint ? SP().fxSmallUnitHint(code, r) : "";
+    exp.categories.forEach((c, idx) => {
+     if (String(c.currency || "CNY").toUpperCase() === code) {
+      c.amount = +((+(c.origAmount != null ? c.origAmount : c.amount) || 0) * r).toFixed(2);
+      const pill = qAttr("data-fx-pill", "cat_" + idx);
+      if (pill) pill.textContent = "≈ ¥" + fmtMoney(c.amount);
+     }
+    });
+    exp.daily.forEach((row, idx) => {
+     if (String(row.currency || "CNY").toUpperCase() === code) {
+      row.amount = +((+(row.origAmount != null ? row.origAmount : row.amount) || 0) * r).toFixed(2);
+      const pill = qAttr("data-fx-pill", "daily_" + idx);
+      if (pill) pill.textContent = "≈ ¥" + fmtMoney(row.amount);
+     }
+    });
+    const cSum = exp.categories.reduce((a, c) => a + (+c.amount || 0), 0);
+    const dSum = exp.daily.reduce((a, row) => a + (+row.amount || 0), 0);
+    if (cSum > 0 || dSum > 0) {
+     exp.total = +((cSum > 0 ? cSum : dSum).toFixed(2));
+     const totInp = qs('#stepPanel7 input[data-bind="expenses.total"]');
+     if (totInp) totInp.value = String(exp.total);
+     exp.categories.forEach(c => { c.percent = exp.total > 0 ? +(((+c.amount || 0) / exp.total) * 100).toFixed(1) : 0; });
+    }
+    updExpBar();
+   }
   } else if (ent === "expenseCat") {
-   const c = ensureExp().categories[+ds.idx];
-   if (c) { c[f] = f === "amount" ? (+val || 0) : (f === "percent" ? (val === "" ? null : +val) : val); updExpBar(); }
+   const exp = ensureExp(), idx = +ds.idx, c = exp.categories[idx];
+   if (c) {
+    if (f === "currency") {
+     const nextCur = String(val || "CNY").toUpperCase();
+     c.currency = nextCur;
+     if (nextCur !== "CNY") {
+      if (!exp.fxRates[nextCur]) exp.fxRates[nextCur] = fxTable()[nextCur]?.rate || 1;
+      if (!(c.origAmount > 0) && c.amount > 0) c.origAmount = c.amount;
+      c.amount = +((+c.origAmount || 0) * fxRateOf(exp, nextCur)).toFixed(2);
+     } else {
+      c.origAmount = +c.amount || 0;
+     }
+     updExpBar();
+     if (isChg) { render(); syncLater(); return; }
+    } else if (f === "origAmount") {
+     c.origAmount = +val || 0;
+     c.amount = +(c.origAmount * fxRateOf(exp, c.currency)).toFixed(2);
+     const pill = qAttr("data-fx-pill", "cat_" + idx);
+     if (pill) pill.textContent = "≈ ¥" + fmtMoney(c.amount);
+     updExpBar();
+    } else if (f === "amount") {
+     c.amount = +val || 0;
+     if (!c.currency || c.currency === "CNY") c.origAmount = c.amount;
+     updExpBar();
+    } else if (f === "percent") {
+     c.percent = val === "" ? null : +val;
+    } else {
+     c[f] = val;
+     if (f === "color") updExpBar();
+    }
+   }
   } else if (ent === "expenseDaily") {
-   const r = ensureExp().daily[+ds.idx];
-   if (r) r[f] = f === "amount" ? (+val || 0) : val;
+   const exp = ensureExp(), idx = +ds.idx, r = exp.daily[idx];
+   if (r) {
+    if (f === "currency") {
+     const nextCur = String(val || "CNY").toUpperCase();
+     r.currency = nextCur;
+     if (nextCur !== "CNY") {
+      if (!exp.fxRates[nextCur]) exp.fxRates[nextCur] = fxTable()[nextCur]?.rate || 1;
+      if (!(r.origAmount > 0) && r.amount > 0) r.origAmount = r.amount;
+      r.amount = +((+r.origAmount || 0) * fxRateOf(exp, nextCur)).toFixed(2);
+     } else {
+      r.origAmount = +r.amount || 0;
+     }
+     if (isChg) { render(); syncLater(); return; }
+    } else if (f === "origAmount") {
+     r.origAmount = +val || 0;
+     r.amount = +(r.origAmount * fxRateOf(exp, r.currency)).toFixed(2);
+     const pill = qAttr("data-fx-pill", "daily_" + idx);
+     if (pill) pill.textContent = "≈ ¥" + fmtMoney(r.amount);
+    } else if (f === "amount") {
+     r.amount = +val || 0;
+     if (!r.currency || r.currency === "CNY") r.origAmount = r.amount;
+    } else {
+     r[f] = val;
+    }
+   }
   }
   syncLater();
  }
@@ -410,7 +557,12 @@
 
  function delSpot(id) {
   P.spots = rmId(P.spots, id);
-  (P.days || []).forEach(d => { if (d.spot_ids) d.spot_ids = d.spot_ids.filter(x => String(x) !== String(id)); });
+  (P.days || []).forEach(d => {
+   if (d.spot_ids && d.spot_ids.some(x => String(x) === String(id))) {
+    d.spot_ids = d.spot_ids.filter(x => String(x) !== String(id));
+    if (GE()?.rebuildDayRouteOfflineSync) GE().rebuildDayRouteOfflineSync(P, d, 20);
+   }
+  });
   if (ui.expandedSpotId === id) ui.expandedSpotId = null;
   sync(true); toast("🗑️ 已移除地点");
  }
@@ -435,25 +587,95 @@
 
  function recalcExpenses() {
   const exp = ensureExp();
+  exp.categories.forEach(c => {
+   const cur = String(c.currency || "CNY").toUpperCase();
+   if (cur !== "CNY") {
+    const rate = fxRateOf(exp, cur);
+    exp.fxRates[cur] = rate;
+    const orig = c.origAmount != null ? (+c.origAmount || 0) : (+c.amount || 0);
+    c.origAmount = orig;
+    c.amount = +(orig * rate).toFixed(2);
+   } else {
+    c.currency = "CNY";
+    c.origAmount = +c.amount || 0;
+   }
+  });
+  exp.daily.forEach(r => {
+   const cur = String(r.currency || "CNY").toUpperCase();
+   if (cur !== "CNY") {
+    const rate = fxRateOf(exp, cur);
+    exp.fxRates[cur] = rate;
+    const orig = r.origAmount != null ? (+r.origAmount || 0) : (+r.amount || 0);
+    r.origAmount = orig;
+    r.amount = +(orig * rate).toFixed(2);
+   } else {
+    r.currency = "CNY";
+    r.origAmount = +r.amount || 0;
+   }
+  });
+
   let cSum = exp.categories.reduce((a, c) => a + (+c.amount || 0), 0), dSum = exp.daily.reduce((a, r) => a + (+r.amount || 0), 0);
   if (!cSum && !dSum) {
-   let stay = 0, tkt = 0, food = 0; const byD = new Map();
+   const catAcc = {
+    stay: { name: "住宿", color: "#4338ca", cny: 0, orig: 0, curSet: new Set() },
+    tkt: { name: "门票", color: "#059669", cny: 0, orig: 0, curSet: new Set() },
+    food: { name: "餐饮", color: "#d97706", cny: 0, orig: 0, curSet: new Set() }
+   };
+   const byD = new Map();
+   const parseFn = IM()?.parseCurrencyAmount;
    (P.spots || []).forEach(s => {
-    const n = +(/[¥￥]?\s*(\d+(?:\.\d+)?)/.exec(String(s.price_badge || "").replace(/,/g, ""))?.[1] || 0);
-    if (n <= 0) return;
-    if (isH(s)) stay += n; else if (s.color_tag === "yellow" || s.category === "food") food += n; else tkt += n;
-    byD.set(s.day, (byD.get(s.day) || 0) + n);
+    const rawBadge = String(s.price_badge || "");
+    const parsed = parseFn
+     ? parseFn(rawBadge)
+     : (() => { const n = +(/[¥￥]?\s*(\d+(?:\.\d+)?)/.exec(rawBadge.replace(/,/g, ""))?.[1] || 0); return n > 0 ? { currency: "CNY", origAmount: n, cnyAmount: n } : null; })();
+    if (!parsed || !(parsed.origAmount > 0)) return;
+    const code = parsed.currency || "CNY";
+    const rate = code !== "CNY" ? fxRateOf(exp, code) : 1;
+    if (code !== "CNY") exp.fxRates[code] = rate;
+    const cny = +(parsed.origAmount * rate).toFixed(2);
+    const bucket = isH(s) ? catAcc.stay : ((s.color_tag === "yellow" || s.category === "food") ? catAcc.food : catAcc.tkt);
+    bucket.cny = +(bucket.cny + cny).toFixed(2);
+    bucket.orig = +(bucket.orig + parsed.origAmount).toFixed(2);
+    bucket.curSet.add(code);
+    const dEnt = byD.get(s.day) || { cny: 0, orig: 0, curSet: new Set() };
+    dEnt.cny = +(dEnt.cny + cny).toFixed(2);
+    dEnt.orig = +(dEnt.orig + parsed.origAmount).toFixed(2);
+    dEnt.curSet.add(code);
+    byD.set(s.day, dEnt);
    });
-   if (stay + tkt + food > 0) {
-    exp.categories = [["住宿", stay, "#4338ca"], ["门票", tkt, "#059669"], ["餐饮", food, "#d97706"]].filter(x => x[1] > 0).map(([name, amount, color]) => ({ name, amount, percent: 0, color }));
-    exp.daily = (P.days || []).map(d => ({ day: d.day, date: extractDateNote(d.day, d.day_title, d.date_note), route: d.name || "", amount: byD.get(d.day) || 0 })).filter(r => r.amount > 0);
-    cSum = stay + tkt + food;
+   const totalScanned = catAcc.stay.cny + catAcc.tkt.cny + catAcc.food.cny;
+   if (totalScanned > 0) {
+    exp.categories = [catAcc.stay, catAcc.tkt, catAcc.food].filter(x => x.cny > 0).map(x => {
+     const singleCur = x.curSet.size === 1 ? Array.from(x.curSet)[0] : "CNY";
+     return {
+      name: x.name,
+      amount: x.cny,
+      origAmount: singleCur !== "CNY" ? x.orig : x.cny,
+      currency: singleCur,
+      percent: 0,
+      color: x.color
+     };
+    });
+    exp.daily = (P.days || []).map(d => {
+     const dEnt = byD.get(d.day);
+     if (!dEnt || !(dEnt.cny > 0)) return null;
+     const singleCur = dEnt.curSet.size === 1 ? Array.from(dEnt.curSet)[0] : "CNY";
+     return {
+      day: d.day,
+      date: extractDateNote(d.day, d.day_title, d.date_note),
+      route: d.name || "",
+      amount: dEnt.cny,
+      origAmount: singleCur !== "CNY" ? dEnt.orig : dEnt.cny,
+      currency: singleCur
+     };
+    }).filter(Boolean);
+    cSum = +(totalScanned.toFixed(2));
    }
   }
   const tot = +((cSum > 0 ? cSum : dSum).toFixed(2));
   exp.total = tot; if (tot > 0) exp.enabled = true;
   exp.categories.forEach(c => { c.percent = tot > 0 ? +(((+c.amount || 0) / tot) * 100).toFixed(1) : 0; });
-  render(); save(); toast(`💰 账单合计 ¥${tot}`);
+  render(); save(); toast(`💰 账单折算合计 ¥${fmtMoney(tot)}`);
  }
 
  async function rebuildRoutes(mode) {
@@ -525,6 +747,7 @@
     id: uid(c), day: c, date_note: "", day_title: c, name: "", branch: "MAIN",
     color: COLORS[P.days.length % COLORS.length], dash: null,
     transport_mode: "drive", transport_no: "", transport_detail: "",
+    leg_modes: [], leg_renders: [],
     total_km: "", normal_time: "", festival_time: "", highway_path: "",
     route_order_desc: "", congestion_summary: "", spot_ids: [], paths: [], bbox: null
    };
@@ -540,7 +763,7 @@
   "clear-day-spots": (_, ds) => {
    const d = byId(P.days, ds.dayId); if (!d || !(d.spot_ids || []).length) return;
    askConfirm("🗑️ 确认清空当天串联站点", `确定要清空【${d.day_title || d.day}】已串联的 ${d.spot_ids.length} 个站点吗？（不会删除地点库中的酒店或景点本身）`, "确认清空", () => {
-    d.spot_ids = []; d.paths = []; sync(true); toast(`🗑️ 已清空 ${d.day} 串联站点`);
+    d.spot_ids = []; d.paths = []; d.leg_modes = []; d.leg_renders = []; sync(true); toast(`🗑️ 已清空 ${d.day} 串联站点`);
    });
   },
   "toggle-day": (_, ds) => { ui.expandedDayId = ui.expandedDayId === ds.id ? null : ds.id; render(); },
@@ -561,15 +784,16 @@
    render(); save(); toast("✨ 已生成串联文案");
   },
   "jump-spot": (_, ds) => jumpSpot(ds.id, true),
-  "move-day-spot": (_, ds) => { const d = byId(P.days, ds.dayId), i = +ds.idx, j = i + (+ds.dir || 0); if (d?.spot_ids && i >= 0 && j >= 0 && j < d.spot_ids.length) { [d.spot_ids[i], d.spot_ids[j]] = [d.spot_ids[j], d.spot_ids[i]]; render(); syncLater(); } },
-  "remove-day-spot": (_, ds) => { const d = byId(P.days, ds.dayId); if (d?.spot_ids) { d.spot_ids.splice(+ds.idx, 1); render(); syncLater(); } },
-  "append-existing-spot": (_, ds) => { const d = byId(P.days, ds.dayId), sid = qAttr("data-day-add-select", ds.dayId)?.value; if (!d || !sid) return toast("请先选择地点", "warn"); if (!(d.spot_ids || (d.spot_ids = [])).includes(sid)) d.spot_ids.push(sid); render(); syncLater(); },
+  "move-day-spot": (_, ds) => { const d = byId(P.days, ds.dayId), i = +ds.idx, j = i + (+ds.dir || 0); if (d?.spot_ids && i >= 0 && j >= 0 && j < d.spot_ids.length) { [d.spot_ids[i], d.spot_ids[j]] = [d.spot_ids[j], d.spot_ids[i]]; if (GE()?.rebuildDayRouteOfflineSync) GE().rebuildDayRouteOfflineSync(P, d, 20); render(); syncLater(); } },
+  "remove-day-spot": (_, ds) => { const d = byId(P.days, ds.dayId); if (d?.spot_ids) { d.spot_ids.splice(+ds.idx, 1); if (GE()?.rebuildDayRouteOfflineSync) GE().rebuildDayRouteOfflineSync(P, d, 20); render(); syncLater(); } },
+  "append-existing-spot": (_, ds) => { const d = byId(P.days, ds.dayId), sid = qAttr("data-day-add-select", ds.dayId)?.value; if (!d || !sid) return toast("请先选择地点", "warn"); if (!(d.spot_ids || (d.spot_ids = [])).includes(sid)) d.spot_ids.push(sid); if (GE()?.rebuildDayRouteOfflineSync) GE().rebuildDayRouteOfflineSync(P, d, 20); render(); syncLater(); },
   "prepend-prev-hotel": (_, ds) => {
    const i = P.days.findIndex(x => String(x.id) === String(ds.dayId)); if (i <= 0) return;
    const prev = P.days[i - 1], cur = P.days[i], sm = new Map((P.spots || []).map(s => [String(s.id), s]));
    const h = (prev.spot_ids || []).map(id => sm.get(String(id))).filter(isH).slice(-1)[0] || (P.spots || []).filter(s => s.day === prev.day && isH(s)).slice(-1)[0];
    if (!h) return toast(`未找到 ${prev.day} 住宿`, "warn");
    cur.spot_ids = [h.id, ...(cur.spot_ids || []).filter(id => String(id) !== String(h.id))];
+   if (GE()?.rebuildDayRouteOfflineSync) GE().rebuildDayRouteOfflineSync(P, cur, 20);
    render(); syncLater(); toast(`🔗 已从【${h.short_name || h.name}】出发`);
   },
   "create-spot-in-day": (_, ds) => { const d = byId(P.days, ds.dayId); if (!d) return; const sp = createSpot(ds.kind === "hotel" ? "hotel" : "spot", d.day); mapCtrl?.setProject(P); save(); jumpSpot(sp.id, true); },
@@ -581,6 +805,7 @@
     const hIds = new Set(hs.map(s => String(s.id)));
     P.spots = (P.spots || []).filter(s => !hIds.has(String(s.id)));
     (P.days || []).forEach(d => { if (d.spot_ids) d.spot_ids = d.spot_ids.filter(id => !hIds.has(String(id))); });
+    if (GE()?.rebuildAllRoutesOfflineSync) GE().rebuildAllRoutesOfflineSync(P, 20);
     if (ui.expandedSpotId && hIds.has(String(ui.expandedSpotId))) ui.expandedSpotId = null;
     sync(true); toast("🗑️ 已清空全部酒店");
    });
@@ -592,6 +817,7 @@
     const sIds = new Set(ss.map(s => String(s.id)));
     P.spots = (P.spots || []).filter(s => !sIds.has(String(s.id)));
     (P.days || []).forEach(d => { if (d.spot_ids) d.spot_ids = d.spot_ids.filter(id => !sIds.has(String(id))); });
+    if (GE()?.rebuildAllRoutesOfflineSync) GE().rebuildAllRoutesOfflineSync(P, 20);
     if (ui.expandedSpotId && sIds.has(String(ui.expandedSpotId))) ui.expandedSpotId = null;
     ui.spotDayFilter = "ALL"; ui.spotCatFilter = "ALL";
     sync(true); toast("🗑️ 已清空全部景点与美食");
@@ -640,7 +866,7 @@
   "rebuild-routes-auto": () => rebuildRoutes("auto"),
   "rebuild-routes-offline": () => rebuildRoutes("offline"),
   "clear-route-paths": () => askConfirm("🗑️ 确认清空路线轨迹", "确定要清空所有每日行程已计算的路线折线与自动里程数据吗？", "确认清空轨迹", () => {
-   (P.days || []).forEach(d => { d.paths = []; d.total_km = ""; d.normal_time = ""; d.festival_time = ""; });
+   (P.days || []).forEach(d => { d.paths = []; d.leg_renders = []; d.total_km = ""; d.normal_time = ""; d.festival_time = ""; });
    ui.routeStatusText = "已清空路线轨迹。"; sync(true); toast("🗑️ 已清空全部路线轨迹");
   }),
   "clear-segments": () => {
@@ -687,13 +913,31 @@
   "del-tip": (_, ds) => { P.tips = rmId(P.tips, ds.id); render(); save(); },
 
   "clear-expenses": () => askConfirm("🗑️ 确认清空预算账单", "确定要清空全部预算分类支出、每日花费明细并将总额归零吗？", "确认清空账单", () => {
-   P.expenses = { enabled: false, panelTitle: "费用总览", label: "TOTAL · 费用合计", total: 0, currencyUnit: "元", note: "", categories: [], daily: [], footnote: "" };
+   P.expenses = { enabled: false, panelTitle: "费用总览", label: "TOTAL · 费用合计", total: 0, currencyUnit: "元", baseCurrency: "CNY", fxRates: {}, note: "", categories: [], daily: [], footnote: "" };
    render(); save(); toast("🗑️ 已清空预算账单");
   }),
   "recalc-expenses": recalcExpenses,
-  "add-expense-cat": () => { const e = ensureExp(); e.enabled = true; e.categories.push({ name: "新分类", amount: 0, percent: 0, color: COLORS[e.categories.length % COLORS.length] }); render(); save(); },
+  "add-fx-rate": () => {
+   const exp = ensureExp();
+   const code = String($("selAddFxCurrency")?.value || "EUR").toUpperCase();
+   const def = fxTable()[code];
+   if (!code || code === "CNY") return;
+   if (!exp.fxRates[code]) exp.fxRates[code] = def ? def.rate : 1;
+   exp.enabled = true;
+   render(); save();
+   toast(`💱 已添加 ${code} (${def ? def.name : code}) 汇率：${exp.fxRates[code]}`);
+  },
+  "del-fx-rate": (_, ds) => {
+   const exp = ensureExp(), code = String(ds.code || "").toUpperCase();
+   if (!code) return;
+   delete exp.fxRates[code];
+   exp.categories.forEach(c => { if (c.currency === code) { c.currency = "CNY"; c.origAmount = c.amount; } });
+   exp.daily.forEach(r => { if (r.currency === code) { r.currency = "CNY"; r.origAmount = r.amount; } });
+   render(); save(); toast(`🗑️ 已移除 ${code} 汇率`);
+  },
+  "add-expense-cat": () => { const e = ensureExp(); e.enabled = true; e.categories.push({ name: "新分类", amount: 0, origAmount: 0, currency: "CNY", percent: 0, color: COLORS[e.categories.length % COLORS.length] }); render(); save(); },
   "del-expense-cat": (_, ds) => { ensureExp().categories.splice(+ds.idx, 1); render(); save(); },
-  "add-expense-daily": () => { const e = ensureExp(); e.enabled = true; e.daily.push({ day: "D" + (e.daily.length + 1), date: "", route: "", amount: 0 }); render(); save(); },
+  "add-expense-daily": () => { const e = ensureExp(); e.enabled = true; e.daily.push({ day: "D" + (e.daily.length + 1), date: "", route: "", amount: 0, origAmount: 0, currency: "CNY" }); render(); save(); },
   "del-expense-daily": (_, ds) => { ensureExp().daily.splice(+ds.idx, 1); render(); save(); },
   "open-preview": openPreview,
   "export-html": openExport,

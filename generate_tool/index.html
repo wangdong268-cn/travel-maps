@@ -20,8 +20,8 @@
         </div>
       </div>
 
-      <div class="db-status-badge" id="dbStatusBadge" title="内置全国省市区县 + 东南亚11国矢量边界、水系、干线路网与离线地标库，断网亦可制作与导出">
-        🗺️ 已内置全国省市区县 + 东南亚11国矢量底图与路网 · 离线可用
+      <div class="db-status-badge" id="dbStatusBadge" title="内置全球 230+ 国家地区 + 全国省市区县矢量边界、水系、干线路网与世界地标/国际机场库，断网亦可制作与导出">
+        🌍 已内置全球 230+ 国家地区 · 全国省市区县 · 世界地标与机场库 · 离线可用
       </div>
 
       <div class="autosave-pill saved" id="autosaveStatus" title="所有修改实时保存在当前浏览器本地缓存中">
@@ -55,6 +55,10 @@
           <button type="button" class="dropdown-item" data-preset="sea_island">
             <span class="dropdown-item-title">🌴 载入《新马泰·跨国海岛7日游》示范</span>
             <span class="dropdown-item-desc">含✈️航班号/🚄城际列车/🚗海岛包车与东南亚11国矢量底图</span>
+          </button>
+          <button type="button" class="dropdown-item" data-preset="euro_alps">
+            <span class="dropdown-item-title">🌍 载入《法瑞意·阿尔卑斯与水城7日跨洲游》示范</span>
+            <span class="dropdown-item-desc">全球底图 · 同日✈️直飞+🚄欧铁+⛴️轮渡+🚗自驾混合线型 · 欧元/瑞郎汇率折算</span>
           </button>
           <div class="dropdown-divider"></div>
           <button type="button" class="dropdown-item" data-preset="blank">
@@ -197,6 +201,7 @@
         <button type="button" class="map-tool-btn" id="btnZoomIn" title="放大地图">+</button>
         <button type="button" class="map-tool-btn" id="btnZoomOut" title="缩小地图">−</button>
         <button type="button" class="map-tool-btn" id="btnFitAll" title="适应全部行程点视野">🗺️ 全图</button>
+        <button type="button" class="map-tool-btn" id="btnFitWorld" title="缩放至全球世界地图总览">🌍 全球</button>
         <button type="button" class="map-tool-btn" id="btnFitCore" title="聚焦核心游览视野">🎯 核心</button>
         <button type="button" class="map-tool-btn" id="btnSaveCoreView" title="将当前地图缩放视野保存为导出网页的默认【核心区】初始视野">📌 设为默认视野</button>
         <button type="button" class="map-tool-btn active" id="btnTogglePinDrag" title="开启后可直接按住地图上的选中标记点拖拽微调位置">✋ 拖拽微调:开</button>
@@ -246,6 +251,7 @@
           <button type="button" class="btn btn-xs btn-soft-indigo" data-smart-sample="shandong">示例2：济南泰山曲阜4日游</button>
           <button type="button" class="btn btn-xs btn-soft-amber" data-smart-sample="ganqing">示例3：大西北敦煌张掖环线</button>
           <button type="button" class="btn btn-xs btn-soft-sky" data-smart-sample="sea">示例4：🌴 新马泰巴厘岛东南亚跨国游</button>
+          <button type="button" class="btn btn-xs btn-soft-indigo" data-smart-sample="world">示例5：🌍 日本东京富士山京都新干线6日</button>
         </div>
 
         <textarea id="smartImportTextarea" class="txa" style="min-height:210px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;" placeholder="# 2027五一皖南山水古村3日自驾
@@ -382,6 +388,7 @@ D3 (5.3)：宏村 -> 西递（门票104元） -> 屯溪老街（免费，吃臭�
   <script src="data/china-counties-geo.js"></script>
   <script src="data/china-infra-places.js"></script>
   <script src="data/sea-map-pack.js"></script>
+  <script src="data/world-map-pack.js"></script>
   <script src="data/presets-anhui.js"></script>
   <script src="data/presets.js"></script>
   <script src="js/geo-routing.js"></script>

@@ -34,6 +34,77 @@
     "#db2777"
   ];
 
+  const FX_DEFAULTS = {
+    CNY: { code: "CNY", name: "人民币", sym: "¥", rate: 1 },
+    USD: { code: "USD", name: "美元", sym: "$", rate: 7.20 },
+    EUR: { code: "EUR", name: "欧元", sym: "€", rate: 7.85 },
+    JPY: { code: "JPY", name: "日元", sym: "JP¥", rate: 0.048 },
+    HKD: { code: "HKD", name: "港币", sym: "HK$", rate: 0.92 },
+    MOP: { code: "MOP", name: "澳门元", sym: "MOP", rate: 0.90 },
+    THB: { code: "THB", name: "泰铢", sym: "฿", rate: 0.21 },
+    MYR: { code: "MYR", name: "马币", sym: "RM", rate: 1.62 },
+    SGD: { code: "SGD", name: "新币", sym: "S$", rate: 5.38 },
+    KRW: { code: "KRW", name: "韩元", sym: "₩", rate: 0.0052 },
+    GBP: { code: "GBP", name: "英镑", sym: "£", rate: 9.15 },
+    CHF: { code: "CHF", name: "瑞郎", sym: "CHF", rate: 8.15 },
+    AUD: { code: "AUD", name: "澳元", sym: "A$", rate: 4.72 },
+    NZD: { code: "NZD", name: "纽币", sym: "NZ$", rate: 4.35 },
+    CAD: { code: "CAD", name: "加元", sym: "C$", rate: 5.25 },
+    AED: { code: "AED", name: "迪拉姆", sym: "AED", rate: 1.96 },
+    VND: { code: "VND", name: "越南盾", sym: "₫", rate: 0.00029 },
+    IDR: { code: "IDR", name: "印尼盾", sym: "Rp", rate: 0.00046 }
+  };
+
+  const FX_PARSE_RULES = [
+    ["JPY", /(?:JP[¥￥]|\bJPY\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:日元|円|\bJPY\b)/i],
+    ["HKD", /(?:HK\$|\bHKD\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:港币|港元|\bHKD\b)/i],
+    ["MOP", /(?:\bMOP\$?)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:澳门元|葡币|\bMOP\b)/i],
+    ["NZD", /(?:NZ\$|\bNZD\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:纽币|新西兰元|\bNZD\b)/i],
+    ["SGD", /(?:S\$|\bSGD\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:新币|新加坡元|\bSGD\b)/i],
+    ["AUD", /(?:A\$|\bAUD\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:澳元|澳币|\bAUD\b)/i],
+    ["CAD", /(?:C\$|\bCAD\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:加元|加币|\bCAD\b)/i],
+    ["CHF", /\bCHF\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:瑞郎|瑞士法郎|\bCHF\b)/i],
+    ["AED", /\bAED\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:迪拉姆|\bAED\b)/i],
+    ["EUR", /(?:€|\bEUR\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:€|欧元|\bEUR\b)/i],
+    ["GBP", /(?:£|\bGBP\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:£|英镑|\bGBP\b)/i],
+    ["THB", /(?:฿|\bTHB\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:฿|泰铢|\bTHB\b)/i],
+    ["MYR", /(?:\bRM|\bMYR\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:马币|林吉特|令吉|\bRM\b|\bMYR\b)/i],
+    ["KRW", /(?:₩|\bKRW\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:₩|韩元|韩币|\bKRW\b)/i],
+    ["VND", /(?:₫|\bVND\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:₫|越南盾|\bVND\b)/i],
+    ["IDR", /(?:\bRp|\bIDR\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:印尼盾|\bIDR\b)/i],
+    ["USD", /(?:US\$|\bUSD\b|\$)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:美元|美金|\bUSD\b|\$)/i]
+  ];
+
+  function parseCurrencyAmount(rawStr) {
+    const clean = String(rawStr || "").replace(/,/g, "").trim();
+    if (!clean || /^(?:免费|免票|0元|出发|到达|返程|打卡|美食|路过|—|-)$/.test(clean)) return null;
+    for (let i = 0; i < FX_PARSE_RULES.length; i++) {
+      const [code, re] = FX_PARSE_RULES[i];
+      const m = re.exec(clean);
+      if (m) {
+        const origAmount = Number(m[1] || m[2] || 0);
+        if (origAmount > 0 && Number.isFinite(origAmount)) {
+          const def = FX_DEFAULTS[code];
+          return {
+            currency: code,
+            origAmount,
+            rate: def ? def.rate : 1,
+            sym: def ? def.sym : code,
+            cnyAmount: Number((origAmount * (def ? def.rate : 1)).toFixed(2))
+          };
+        }
+      }
+    }
+    const cnyM = /(?:[¥￥]|\bCNY\b|\bRMB\b)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:元|人民币)?/.exec(clean);
+    if (cnyM) {
+      const n = Number(cnyM[1] || cnyM[2] || 0);
+      if (n > 0 && Number.isFinite(n)) {
+        return { currency: "CNY", origAmount: n, rate: 1, sym: "¥", cnyAmount: n };
+      }
+    }
+    return null;
+  }
+
   const CN_NUM_MAP = {
     "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
     "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10
@@ -121,7 +192,51 @@
     { keys: ["胡志明市", "西贡", "Ho Chi Minh", "SGN"], coords: [106.6297, 10.8231], province: "越南", city: "胡志明市", district: "第一郡", intro: "东方小巴黎，南越繁华都会。" },
     { keys: ["暹粒", "暹粒省", "吴哥窟", "Siem Reap", "REP"], coords: [103.8564, 13.3633], province: "柬埔寨", city: "暹粒", district: "吴哥古迹区", intro: "世界遗产吴哥窟所在地，高棉微笑千年古迹。" },
     { keys: ["琅勃拉邦", "Luang Prabang", "LPQ"], coords: [102.1347, 19.8856], province: "老挝", city: "琅勃拉邦", district: "古城区", intro: "湄公河畔世界遗产古都，清晨布施与光西瀑布。" },
-    { keys: ["马尼拉", "Manila", "MNL"], coords: [120.9842, 14.5995], province: "菲律宾", city: "马尼拉", district: "王城区", intro: "菲律宾首都，马尼拉湾日落与西班牙王城。" }
+    { keys: ["马尼拉", "Manila", "MNL"], coords: [120.9842, 14.5995], province: "菲律宾", city: "马尼拉", district: "王城区", intro: "菲律宾首都，马尼拉湾日落与西班牙王城。" },
+    { keys: ["东京", "浅草寺", "东京塔", "晴空塔", "成田机场", "羽田机场", "Tokyo", "NRT", "HND"], coords: [139.6917, 35.6895], province: "日本", city: "东京", district: "千代田区", intro: "日本首都，传统寺社与现代都市文化交融。" },
+    { keys: ["大阪", "道顿堀", "心斋桥", "日本环球影城", "关西机场", "Osaka", "KIX"], coords: [135.5023, 34.6937], province: "日本", city: "大阪", district: "中央区", intro: "关西美食与活力之都。" },
+    { keys: ["京都", "清水寺", "伏见稻荷大社", "金阁寺", "岚山", "Kyoto"], coords: [135.7681, 35.0116], province: "日本", city: "京都", district: "东山区", intro: "千年古都，神社古刹与四季枫樱名胜。" },
+    { keys: ["札幌", "北海道", "小樽", "Sapporo", "CTS"], coords: [141.3545, 43.0618], province: "日本", city: "札幌", district: "中央区", intro: "北国雪国花海门户。" },
+    { keys: ["冲绳", "那霸", "Okinawa", "OKA"], coords: [127.6809, 26.2124], province: "日本", city: "那霸", district: "冲绳本岛", intro: "琉球群岛碧海珊瑚度假胜地。" },
+    { keys: ["河口湖", "富士山", "Mount Fuji"], coords: [138.7686, 35.4982], province: "日本", city: "富士河口湖", district: "山梨县", intro: "富士山北麓绝景湖畔。" },
+    { keys: ["首尔", "明洞", "景福宫", "仁川机场", "Seoul", "ICN"], coords: [126.9780, 37.5665], province: "韩国", city: "首尔", district: "钟路区", intro: "汉江之畔潮流与古宫并存之都。" },
+    { keys: ["伦敦", "大英博物馆", "伦敦眼", "大本钟", "希思罗机场", "London", "LHR"], coords: [-0.1278, 51.5074], province: "英国", city: "伦敦", district: "威斯敏斯特", intro: "泰晤士河畔世界文化与历史名城。" },
+    { keys: ["爱丁堡", "爱丁堡城堡", "Edinburgh"], coords: [-3.1883, 55.9533], province: "英国", city: "爱丁堡", district: "旧城区", intro: "苏格兰高地门户与中世纪山城。" },
+    { keys: ["巴黎", "埃菲尔铁塔", "卢浮宫", "凯旋门", "戴高乐机场", "Paris", "CDG"], coords: [2.3522, 48.8566], province: "法国", city: "巴黎", district: "塞纳河畔", intro: "艺术与浪漫之都，塞纳河两岸世界遗产。" },
+    { keys: ["尼斯", "蔚蓝海岸", "Nice"], coords: [7.2620, 43.7102], province: "法国", city: "尼斯", district: "天使湾", intro: "南法地中海蔚蓝海岸明珠。" },
+    { keys: ["柏林", "勃兰登堡门", "Berlin"], coords: [13.4050, 52.5200], province: "德国", city: "柏林", district: "米特区", intro: "德国首都，历史与现代艺术重镇。" },
+    { keys: ["慕尼黑", "新天鹅堡", "Munich", "MUC"], coords: [11.5820, 48.1351], province: "德国", city: "慕尼黑", district: "巴伐利亚", intro: "阿尔卑斯北麓巴伐利亚首府。" },
+    { keys: ["法兰克福", "Frankfurt", "FRA"], coords: [8.6821, 50.1109], province: "德国", city: "法兰克福", district: "美因河畔", intro: "欧洲大陆核心航空与金融枢纽。" },
+    { keys: ["罗马", "罗马斗兽场", "古罗马斗兽场", "梵蒂冈", "Rome", "FCO"], coords: [12.4964, 41.9028], province: "意大利", city: "罗马", district: "历史中心", intro: "永恒之城，古罗马与文艺复兴瑰宝。" },
+    { keys: ["米兰", "米兰大教堂", "Milan", "MXP"], coords: [9.1900, 45.4642], province: "意大利", city: "米兰", district: "伦巴第", intro: "时尚与哥特建筑艺术之都。" },
+    { keys: ["威尼斯", "圣马可广场", "Venice"], coords: [12.3155, 45.4408], province: "意大利", city: "威尼斯", district: "泻湖主岛", intro: "亚得里亚海上的百岛水城。" },
+    { keys: ["佛罗伦萨", "圣母百花大教堂", "托斯卡纳", "Florence"], coords: [11.2558, 43.7696], province: "意大利", city: "佛罗伦萨", district: "托斯卡纳", intro: "文艺复兴摇篮翡翠花城。" },
+    { keys: ["巴塞罗那", "圣家堂", "圣家族大教堂", "Barcelona", "BCN"], coords: [2.1734, 41.3851], province: "西班牙", city: "巴塞罗那", district: "加泰罗尼亚", intro: "高迪建筑奇迹与地中海阳光海岸。" },
+    { keys: ["马德里", "Madrid", "MAD"], coords: [-3.7038, 40.4168], province: "西班牙", city: "马德里", district: "市中心", intro: "伊比利亚半岛艺术皇城。" },
+    { keys: ["阿姆斯特丹", "Amsterdam", "AMS"], coords: [4.9041, 52.3676], province: "荷兰", city: "阿姆斯特丹", district: "运河区", intro: "北方威尼斯运河风车之都。" },
+    { keys: ["苏黎世", "Zurich", "ZRH"], coords: [8.5417, 47.3769], province: "瑞士", city: "苏黎世", district: "苏黎世湖", intro: "瑞士门户湖畔名城。" },
+    { keys: ["因特拉肯", "少女峰", "Interlaken", "Jungfrau"], coords: [7.8632, 46.6863], province: "瑞士", city: "因特拉肯", district: "伯尔尼高地", intro: "两湖之间少女峰雪山门户。" },
+    { keys: ["卢塞恩", "琉森", "采尔马特", "马特洪峰", "Lucerne", "Zermatt"], coords: [8.3093, 47.0502], province: "瑞士", city: "卢塞恩", district: "四森林州湖", intro: "瑞士湖光雪山经典画卷。" },
+    { keys: ["维也纳", "美泉宫", "Vienna", "VIE"], coords: [16.3738, 48.2082], province: "奥地利", city: "维也纳", district: "内城区", intro: "多瑙河畔世界音乐之都。" },
+    { keys: ["布拉格", "查理大桥", "Prague"], coords: [14.4378, 50.0755], province: "捷克", city: "布拉格", district: "老城广场", intro: "伏尔塔瓦河畔千塔童话古都。" },
+    { keys: ["雅典", "雅典卫城", "圣托里尼", "Athens", "Santorini"], coords: [23.7275, 37.9838], province: "希腊", city: "雅典", district: "阿提卡", intro: "西方文明摇篮与爱琴海蓝白岛屿。" },
+    { keys: ["雷克雅未克", "冰岛", "蓝湖温泉", "冰岛1号环岛公路", "Reykjavik", "Iceland", "KEF"], coords: [-21.9426, 64.1466], province: "冰岛", city: "雷克雅未克", district: "首都区", intro: "世界最北首都，极光冰川火山奇境。" },
+    { keys: ["莫斯科", "红场", "圣彼得堡", "Moscow", "SVO"], coords: [37.6173, 55.7558], province: "俄罗斯", city: "莫斯科", district: "红场", intro: "俄罗斯首都，红场克里姆林宫建筑群。" },
+    { keys: ["伊斯坦布尔", "蓝色清真寺", "Istanbul", "IST"], coords: [28.9784, 41.0082], province: "土耳其", city: "伊斯坦布尔", district: "博斯普鲁斯", intro: "横跨欧亚两洲的千年帝国古都。" },
+    { keys: ["迪拜", "哈利法塔", "阿布扎比", "Dubai", "DXB"], coords: [55.2708, 25.2048], province: "阿联酋", city: "迪拜", district: "市中心", intro: "波斯湾畔未来奇迹沙漠绿洲。" },
+    { keys: ["开罗", "吉萨金字塔", "卢克索", "Cairo", "CAI"], coords: [31.2357, 30.0444], province: "埃及", city: "开罗", district: "尼罗河畔", intro: "尼罗河古埃及文明与金字塔奇迹。" },
+    { keys: ["卡萨布兰卡", "马拉喀什", "Casablanca", "Marrakech"], coords: [-7.5898, 33.5731], province: "摩洛哥", city: "卡萨布兰卡", district: "大西洋岸", intro: "北非花园摩洛哥风情门户。" },
+    { keys: ["内罗毕", "开普敦", "Nairobi", "Cape Town"], coords: [36.8219, -1.2921], province: "肯尼亚", city: "内罗毕", district: "东非高原", intro: "东非野生动物大迁徙门户。" },
+    { keys: ["纽约", "自由女神像", "时代广场", "New York", "JFK"], coords: [-74.0060, 40.7128], province: "美国", city: "纽约", district: "曼哈顿", intro: "世界金融文化大都会。" },
+    { keys: ["华盛顿", "波士顿", "芝加哥", "迈阿密", "奥兰多", "Washington"], coords: [-77.0369, 38.9072], province: "美国", city: "华盛顿", district: "哥伦比亚特区", intro: "美国首都与史密森尼博物馆群。" },
+    { keys: ["洛杉矶", "好莱坞", "好莱坞环球影城", "加州1号公路", "Los Angeles", "LAX"], coords: [-118.2437, 34.0522], province: "美国", city: "洛杉矶", district: "加利福尼亚", intro: "加州阳光海岸与影视之都。" },
+    { keys: ["旧金山", "旧金山金门大桥", "金门大桥", "San Francisco", "SFO"], coords: [-122.4194, 37.7749], province: "美国", city: "旧金山", district: "湾区", intro: "金门海湾山城。" },
+    { keys: ["拉斯维加斯", "科罗拉多大峡谷", "Las Vegas", "LAS"], coords: [-115.1398, 36.1699], province: "美国", city: "拉斯维加斯", district: "内华达", intro: "美西国家公园大环线枢纽。" },
+    { keys: ["檀香山", "夏威夷", "Honolulu", "HNL"], coords: [-157.8583, 21.3069], province: "美国", city: "檀香山", district: "欧胡岛", intro: "太平洋夏威夷群岛度假天堂。" },
+    { keys: ["温哥华", "班夫", "多伦多", "Vancouver", "YVR"], coords: [-123.1207, 49.2827], province: "加拿大", city: "温哥华", district: "不列颠哥伦比亚", intro: "太平洋海岸与落基山脉门户。" },
+    { keys: ["坎昆", "墨西哥城", "利马", "库斯科", "里约热内卢", "布宜诺斯艾利斯", "Cancun"], coords: [-86.8515, 21.1619], province: "墨西哥", city: "坎昆", district: "尤卡坦", intro: "加勒比海碧蓝海岸与玛雅文明。" },
+    { keys: ["悉尼", "悉尼歌剧院", "墨尔本", "布里斯班", "凯恩斯", "Sydney", "SYD"], coords: [151.2093, -33.8688], province: "澳大利亚", city: "悉尼", district: "新南威尔士", intro: "南半球海港明珠歌剧院之城。" },
+    { keys: ["皇后镇", "奥克兰", "基督城", "Queenstown", "Auckland", "AKL"], coords: [168.6626, -45.0312], province: "新西兰", city: "皇后镇", district: "南岛", intro: "南阿尔卑斯山湖泊与峡湾户外天堂。" }
   ];
 
   function toNum(v, fallback) {
@@ -263,8 +378,10 @@
     return /^[（(].*[)）]$/.test(note) ? `${code} ${note}` : `${code} (${note})`;
   }
 
-  const FLIGHT_CODE_RE = /\b(?:CA|MU|CZ|HU|ZH|MF|3U|SC|FM|9C|HO|GS|JD|UO|AK|SQ|TR|CX|FD|SL|VN|TG|MH|OD|5J|PR)\d{2,4}\b/i;
-  const TRAIN_CODE_RE = /\b(?:ETS\d{2,4}|[GDZKT]\d{1,4})\b/i;
+  const FLIGHT_CODE_RE = /\b(?:CA|MU|CZ|HU|ZH|MF|3U|SC|FM|9C|HO|GS|JD|UO|AK|SQ|TR|CX|FD|SL|VN|TG|MH|OD|5J|PR|QZ|D7|XJ|VJ|NH|JL|KE|OZ|AF|LH|BA|KL|LX|OS|AY|SK|IB|AZ|TK|SU|EK|QR|EY|SV|MS|ET|UA|AA|DL|AS|HA|AC|AM|LA|QF|JQ|NZ|FJ)\d{2,4}\b/i;
+  const TRAIN_CODE_RE = /\b(?:(?:ETS|TGV|ICE|AVE|KTX|Eurostar|Nozomi|Hikari|Kodama|Frecciarossa)\s*\d{1,4}|[GDZKT]\d{1,4})\b/i;
+  const TRAIN_KW_RE = /动卧|高铁|动车|火车|列车|城际|铁路|新干线|Shinkansen|Nozomi|Hikari|Kodama|KTX|Eurostar|欧洲之星|TGV|ICE|AVE|Frecciarossa|欧铁|冰川快车|黄金列车/i;
+  const FERRY_KW_RE = /⛴️|轮渡|渡轮|海峡轮渡|游轮|邮轮|船班|航道|\bferry\b/i;
 
   function normalizeDashValue(rawDash) {
     if (Array.isArray(rawDash)) {
@@ -278,14 +395,22 @@
     return null;
   }
 
+  function normalizeModeToken(raw) {
+    const m = String(raw || "").trim().toLowerCase();
+    if (m === "air" || m === "flight") return "flight";
+    if (m === "rail" || m === "train") return "train";
+    if (m === "boat" || m === "ship" || m === "ferry") return "ferry";
+    if (m === "drive") return "drive";
+    if (m === "inherit") return "inherit";
+    return "";
+  }
+
   function normalizeDayTransport(d) {
     const rawDash = normalizeDashValue(d && d.dash);
-    let rawMode = String((d && d.transport_mode) || "").trim().toLowerCase();
-    if (rawMode === "air") rawMode = "flight";
-    if (rawMode === "rail") rawMode = "train";
+    const rawMode = normalizeModeToken(d && d.transport_mode);
 
     let transport_mode;
-    if (rawMode === "drive" || rawMode === "train" || rawMode === "flight") {
+    if (rawMode === "drive" || rawMode === "train" || rawMode === "flight" || rawMode === "ferry") {
       transport_mode = rawMode;
     } else if (!rawDash) {
       transport_mode = "drive";
@@ -295,9 +420,11 @@
         .join(" ")
         .replace(/\bD\d{1,2}\b/gi, "")
         .replace(/\b[GS]\d{1,4}\s*(?:高速|国道|省道|公路|环线)/gi, "");
-      if (/飞机|航班|航线|飞抵|直飞|机场/.test(scan) || FLIGHT_CODE_RE.test(scan)) {
+      if (FERRY_KW_RE.test(scan) || rawDash === "3,5" || rawDash === "2,4") {
+        transport_mode = "ferry";
+      } else if (/飞机|航班|航线|飞抵|直飞|机场/.test(scan) || FLIGHT_CODE_RE.test(scan)) {
         transport_mode = "flight";
-      } else if (/动卧|高铁|动车|火车|列车|城际|铁路/.test(scan) || TRAIN_CODE_RE.test(scan)) {
+      } else if (TRAIN_KW_RE.test(scan) || TRAIN_CODE_RE.test(scan)) {
         transport_mode = "train";
       } else {
         transport_mode = (rawDash === "4,4" || rawDash === "5,5") ? "train" : "flight";
@@ -306,9 +433,67 @@
 
     const dash = transport_mode === "flight"
       ? (rawDash || "9,6")
-      : (transport_mode === "train" ? (rawDash || "5,5") : null);
+      : (transport_mode === "train"
+          ? (rawDash || "5,5")
+          : (transport_mode === "ferry" ? (rawDash || "3,5") : null));
 
     return { transport_mode, dash };
+  }
+
+  function normalizeDayLegModes(rawLegModes, spotIds) {
+    const out = [];
+    if (Array.isArray(rawLegModes)) {
+      rawLegModes.forEach((item, idx) => {
+        if (!item || typeof item !== "object") return;
+        const mode = normalizeModeToken(item.mode) || "inherit";
+        const fromId = String(item.from_id != null ? item.from_id : (spotIds[idx] || ""));
+        const toId = String(item.to_id != null ? item.to_id : (spotIds[idx + 1] || ""));
+        const transportNo = String(item.transport_no || "").trim();
+        if (mode === "inherit" && !transportNo && !fromId && !toId) return;
+        out.push({ from_id: fromId, to_id: toId, mode, transport_no: transportNo });
+      });
+    } else if (rawLegModes && typeof rawLegModes === "object") {
+      Object.entries(rawLegModes).forEach(([key, val]) => {
+        const parts = String(key).split("->");
+        const fromId = String(parts[0] || "").trim();
+        const toId = String(parts[1] || "").trim();
+        if (typeof val === "string") {
+          const mode = normalizeModeToken(val) || "inherit";
+          out.push({ from_id: fromId, to_id: toId, mode, transport_no: "" });
+        } else if (val && typeof val === "object") {
+          const mode = normalizeModeToken(val.mode) || "inherit";
+          out.push({
+            from_id: String(val.from_id || fromId),
+            to_id: String(val.to_id || toId),
+            mode,
+            transport_no: String(val.transport_no || "").trim()
+          });
+        }
+      });
+    }
+    return out;
+  }
+
+  function normalizeDayLegRenders(rawLegRenders) {
+    if (!Array.isArray(rawLegRenders)) return [];
+    return rawLegRenders.map(lr => {
+      if (!lr || typeof lr !== "object") return null;
+      const path = Array.isArray(lr.path) ? lr.path.map(validCoords).filter(Boolean) : [];
+      if (path.length < 2) return null;
+      const mode = normalizeModeToken(lr.mode);
+      const effMode = (mode && mode !== "inherit") ? mode : "drive";
+      return {
+        from_id: String(lr.from_id || ""),
+        to_id: String(lr.to_id || ""),
+        mode: effMode,
+        color: String(lr.color || ""),
+        dash: normalizeDashValue(lr.dash),
+        transport_no: String(lr.transport_no || "").trim(),
+        distance_km: toNum(lr.distance_km, 0),
+        road_name: String(lr.road_name || ""),
+        path
+      };
+    }).filter(Boolean);
   }
 
   /**
@@ -427,7 +612,18 @@
       const { transport_mode, dash } = normalizeDayTransport(d);
       const defaultColor = transport_mode === "flight"
         ? "#7c3aed"
-        : (transport_mode === "train" ? "#ea580c" : DAY_COLORS[idx % DAY_COLORS.length]);
+        : (transport_mode === "train"
+            ? "#ea580c"
+            : (transport_mode === "ferry" ? "#0891b2" : DAY_COLORS[idx % DAY_COLORS.length]));
+      const leg_modes = normalizeDayLegModes(d.leg_modes, spotIds);
+      const leg_renders = normalizeDayLegRenders(d.leg_renders);
+      if (paths.length === 0 && leg_renders.length > 0) {
+        const merged = [];
+        leg_renders.forEach(lr => {
+          for (let k = (merged.length === 0 ? 0 : 1); k < lr.path.length; k++) merged.push(lr.path[k]);
+        });
+        if (merged.length >= 2) paths.push(merged);
+      }
 
       return {
         id,
@@ -441,6 +637,8 @@
         transport_mode,
         transport_no: String(d.transport_no || "").trim(),
         transport_detail: String(d.transport_detail || "").trim(),
+        leg_modes,
+        leg_renders,
         total_km: String(d.total_km || ""),
         normal_time: String(d.normal_time || ""),
         festival_time: String(d.festival_time || ""),
@@ -478,6 +676,8 @@
           transport_mode: "drive",
           transport_no: "",
           transport_detail: "",
+          leg_modes: [],
+          leg_renders: [],
           total_km: "",
           normal_time: "",
           festival_time: "",
@@ -505,6 +705,8 @@
         transport_mode: "drive",
         transport_no: "",
         transport_detail: "",
+        leg_modes: [],
+        leg_renders: [],
         total_km: "",
         normal_time: "",
         festival_time: "",
@@ -609,22 +811,60 @@
       content: String(t.content || t.body || t.text || "")
     }));
 
-    // Normalize expenses
+    // Normalize expenses (including multi-currency FX conversion to CNY)
+    const baseCurrency = String(rawExpenses.baseCurrency || "CNY").trim().toUpperCase() || "CNY";
+    const fxRates = {};
+    if (rawExpenses.fxRates && typeof rawExpenses.fxRates === "object") {
+      Object.entries(rawExpenses.fxRates).forEach(([k, v]) => {
+        const code = String(k || "").trim().toUpperCase();
+        if (code && code !== "CNY") {
+          const defRate = (FX_DEFAULTS[code] && FX_DEFAULTS[code].rate) || 1;
+          const r = toNum(v, defRate);
+          if (r > 0) fxRates[code] = r;
+        }
+      });
+    }
+
+    const normalizeFxItem = item => {
+      const currency = String((item && item.currency) || "CNY").trim().toUpperCase() || "CNY";
+      let amount = toNum(item && item.amount, 0);
+      const origAmount = (item && item.origAmount != null) ? toNum(item.origAmount, amount) : amount;
+      if (currency !== "CNY") {
+        const defRate = (FX_DEFAULTS[currency] && FX_DEFAULTS[currency].rate) || 1;
+        const rate = toNum(fxRates[currency], defRate);
+        fxRates[currency] = rate;
+        if (origAmount > 0 && (!amount || Math.abs(amount - origAmount * rate) > 0.05)) {
+          amount = Number((origAmount * rate).toFixed(2));
+        }
+      }
+      return { currency, origAmount, amount };
+    };
+
     const categories = Array.isArray(rawExpenses.categories)
-      ? rawExpenses.categories.map((c, idx) => ({
-          name: String(c.name || c.label || ("分类" + (idx + 1))),
-          amount: toNum(c.amount, 0),
-          percent: c.percent != null ? toNum(c.percent, 0) : null,
-          color: String(c.color || EXPENSE_COLORS[idx % EXPENSE_COLORS.length])
-        }))
+      ? rawExpenses.categories.map((c, idx) => {
+          const fx = normalizeFxItem(c);
+          return {
+            name: String(c.name || c.label || ("分类" + (idx + 1))),
+            amount: fx.amount,
+            origAmount: fx.origAmount,
+            currency: fx.currency,
+            percent: c.percent != null ? toNum(c.percent, 0) : null,
+            color: String(c.color || EXPENSE_COLORS[idx % EXPENSE_COLORS.length])
+          };
+        })
       : [];
     const dailyExpenses = Array.isArray(rawExpenses.daily)
-      ? rawExpenses.daily.map(r => ({
-          day: String(r.day || ""),
-          date: String(r.date || ""),
-          route: String(r.route || r.desc || ""),
-          amount: toNum(r.amount, 0)
-        }))
+      ? rawExpenses.daily.map(r => {
+          const fx = normalizeFxItem(r);
+          return {
+            day: String(r.day || ""),
+            date: String(r.date || ""),
+            route: String(r.route || r.desc || ""),
+            amount: fx.amount,
+            origAmount: fx.origAmount,
+            currency: fx.currency
+          };
+        })
       : [];
     const computedCatTotal = categories.reduce((acc, c) => acc + c.amount, 0);
     const computedDailyTotal = dailyExpenses.reduce((acc, d) => acc + d.amount, 0);
@@ -648,6 +888,8 @@
       label: String(rawExpenses.label || "TOTAL · 费用合计"),
       total: rawTotalNum,
       currencyUnit: String(rawExpenses.currencyUnit || "元"),
+      baseCurrency,
+      fxRates,
       note: String(rawExpenses.note || ""),
       categories,
       daily: dailyExpenses,
@@ -900,19 +1142,40 @@
       totalVal = toNum(numRaw.replace(/[,¥￥\s元]/g, ""), 0);
     }
 
+    let fxRates = {};
+    const fxAttrM = panelHtml.match(/class=["'][^"']*expense-summary[^"']*["'][^>]*\bdata-fx-rates=["']([^"']*)["']/i)
+      || panelHtml.match(/\bdata-fx-rates=["']([^"']*)["'][^>]*class=["'][^"']*expense-summary[^"']*["']/i);
+    if (fxAttrM && fxAttrM[1]) {
+      try {
+        const parsedFx = JSON.parse(decodeHtmlEntities(fxAttrM[1]));
+        if (parsedFx && typeof parsedFx === "object") fxRates = parsedFx;
+      } catch (_) {
+        fxRates = {};
+      }
+    }
+
     const categories = [];
-    const barRe = /<div\s+class=["']ex-bar["'][^>]*>([\s\S]*?)<\/div>\s*<\/div>/gi;
+    const barRe = /<div\s+class=["']ex-bar["']([^>]*)>([\s\S]*?)<\/div>\s*<\/div>/gi;
     let bm;
     while ((bm = barRe.exec(panelHtml)) !== null) {
-      const block = bm[1];
+      const attrs = bm[1] || "";
+      const block = bm[2];
       const nameM = block.match(/<span[^>]*>([\s\S]*?)<\/span>/i);
       const amtM = block.match(/<b[^>]*>([\s\S]*?)<\/b>/i);
       const pctM = block.match(/<em[^>]*>([\s\S]*?)<\/em>/i);
       const colorM = block.match(/background\s*:\s*([^;"'\s]+)/i);
+      const curM = attrs.match(/\bdata-currency=["']([^"']+)["']/i);
+      const origM = attrs.match(/\bdata-orig=["']([^"']+)["']/i);
+      const cnyM = attrs.match(/\bdata-cny=["']([^"']+)["']/i);
       if (nameM && amtM) {
+        const parsedCny = cnyM ? toNum(cnyM[1], 0) : toNum(stripHtmlTags(amtM[1]).replace(/[,¥￥\s元]/g, ""), 0);
+        const currency = curM ? String(curM[1]).trim().toUpperCase() : "CNY";
+        const origAmount = origM ? toNum(origM[1], parsedCny) : parsedCny;
         categories.push({
           name: stripHtmlTags(nameM[1]),
-          amount: toNum(stripHtmlTags(amtM[1]).replace(/[,¥￥\s元]/g, ""), 0),
+          amount: parsedCny,
+          origAmount,
+          currency,
           percent: pctM ? toNum(stripHtmlTags(pctM[1]).replace(/%/g, ""), null) : null,
           color: colorM ? colorM[1] : EXPENSE_COLORS[categories.length % EXPENSE_COLORS.length]
         });
@@ -920,19 +1183,34 @@
     }
 
     const daily = [];
-    const rowRe = /<div\s+class=["']expense-row["'][^>]*>([\s\S]*?)<\/div>/gi;
+    const rowRe = /<div\s+class=["']expense-row["']([^>]*)>([\s\S]*?)<\/div>/gi;
     let rm;
     while ((rm = rowRe.exec(panelHtml)) !== null) {
-      const row = rm[1];
+      const attrs = rm[1] || "";
+      const row = rm[2];
       const dM = row.match(/class=["']ex-day["'][^>]*>([\s\S]*?)<\/span>/i);
       const dtM = row.match(/class=["']ex-date["'][^>]*>([\s\S]*?)<\/span>/i);
       const rtM = row.match(/class=["']ex-route["'][^>]*>([\s\S]*?)<\/span>/i);
       const bM = row.match(/<b[^>]*>([\s\S]*?)<\/b>/i);
+      const curM = attrs.match(/\bdata-currency=["']([^"']+)["']/i);
+      const origM = attrs.match(/\bdata-orig=["']([^"']+)["']/i);
+      const cnyM = attrs.match(/\bdata-cny=["']([^"']+)["']/i);
+      let amount = 0;
+      if (cnyM) {
+        amount = toNum(cnyM[1], 0);
+      } else if (bM) {
+        const approxM = stripHtmlTags(bM[1]).match(/≈\s*¥\s*([\d,.]+)/);
+        amount = approxM ? toNum(approxM[1].replace(/,/g, ""), 0) : toNum(stripHtmlTags(bM[1]).replace(/[,¥￥\s元]/g, ""), 0);
+      }
+      const currency = curM ? String(curM[1]).trim().toUpperCase() : "CNY";
+      const origAmount = origM ? toNum(origM[1], amount) : amount;
       daily.push({
         day: dM ? stripHtmlTags(dM[1]) : "",
         date: dtM ? stripHtmlTags(dtM[1]) : "",
         route: rtM ? stripHtmlTags(rtM[1]) : "",
-        amount: bM ? toNum(stripHtmlTags(bM[1]).replace(/[,¥￥\s元]/g, ""), 0) : 0
+        amount,
+        origAmount,
+        currency
       });
     }
 
@@ -942,6 +1220,8 @@
       label: labelMatch ? stripHtmlTags(labelMatch[1]) : "TOTAL",
       total: totalVal,
       currencyUnit,
+      baseCurrency: "CNY",
+      fxRates,
       note: noteMatch ? stripHtmlTags(noteMatch[1]) : "",
       categories,
       daily,
@@ -1183,7 +1463,7 @@
 
   function queryOfflineGeo(name, geoEngine, contextCity) {
     const clean = String(name || "")
-      .replace(/[🏨📍🚗✈️🚄🍜🎫]/g, "")
+      .replace(/(?:🏨|📍|🚗|✈️|🚄|⛴️|🍜|🎫)/g, "")
       .trim();
     if (!clean) return null;
 
@@ -1674,14 +1954,18 @@
       const trMatch = rawDayText.match(TRAIN_CODE_RE);
       const smartMode = (flMatch || /✈️|直飞|航班|飞抵|乘机/.test(rawDayText))
         ? "flight"
-        : ((trMatch || /🚄|高铁|动车|动卧|城际列车|火车/.test(rawDayText)) ? "train" : "drive");
+        : ((trMatch || /🚄/.test(rawDayText) || TRAIN_KW_RE.test(rawDayText))
+            ? "train"
+            : (FERRY_KW_RE.test(rawDayText) ? "ferry" : "drive"));
       const smartNo = smartMode === "flight"
-        ? (flMatch ? flMatch[0].toUpperCase() : "")
-        : (smartMode === "train" ? (trMatch ? trMatch[0].toUpperCase() : "") : "");
+        ? (flMatch ? flMatch[0].replace(/\s+/g, "").toUpperCase() : "")
+        : (smartMode === "train" ? (trMatch ? trMatch[0].replace(/\s+/g, "").toUpperCase() : "") : "");
       const smartColor = smartMode === "flight"
         ? "#7c3aed"
-        : (smartMode === "train" ? "#ea580c" : DAY_COLORS[dIdx % DAY_COLORS.length]);
-      const smartDash = smartMode === "flight" ? "9,6" : (smartMode === "train" ? "5,5" : null);
+        : (smartMode === "train"
+            ? "#ea580c"
+            : (smartMode === "ferry" ? "#0891b2" : DAY_COLORS[dIdx % DAY_COLORS.length]));
+      const smartDash = smartMode === "flight" ? "9,6" : (smartMode === "train" ? "5,5" : (smartMode === "ferry" ? "3,5" : null));
 
       days.push({
         id: `${dayCode}_MAIN`,
@@ -1765,6 +2049,8 @@
   }
 
   const TravelMapImporter = {
+    FX_DEFAULTS,
+    parseCurrencyAmount,
     extractDateNote,
     composeDayTitle,
     normalizeDayTransport,

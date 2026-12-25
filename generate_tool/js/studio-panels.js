@@ -16,6 +16,40 @@
   ["core", "🔵 主线必去", ""], ["green", "🟢 绿底可选", "green"],
   ["yellow", "🟡 黄底美食", "yellow"], ["pink_route", "🩷 B线备选", "pink"]
  ];
+ const FX_DEFAULTS = {
+  CNY: { code: "CNY", name: "人民币", sym: "¥", rate: 1 },
+  USD: { code: "USD", name: "美元", sym: "$", rate: 7.20 },
+  EUR: { code: "EUR", name: "欧元", sym: "€", rate: 7.85 },
+  JPY: { code: "JPY", name: "日元", sym: "JP¥", rate: 0.048 },
+  HKD: { code: "HKD", name: "港币", sym: "HK$", rate: 0.92 },
+  MOP: { code: "MOP", name: "澳门元", sym: "MOP", rate: 0.90 },
+  THB: { code: "THB", name: "泰铢", sym: "฿", rate: 0.21 },
+  MYR: { code: "MYR", name: "马币", sym: "RM", rate: 1.62 },
+  SGD: { code: "SGD", name: "新币", sym: "S$", rate: 5.38 },
+  KRW: { code: "KRW", name: "韩元", sym: "₩", rate: 0.0052 },
+  GBP: { code: "GBP", name: "英镑", sym: "£", rate: 9.15 },
+  CHF: { code: "CHF", name: "瑞郎", sym: "CHF", rate: 8.15 },
+  AUD: { code: "AUD", name: "澳元", sym: "A$", rate: 4.72 },
+  NZD: { code: "NZD", name: "纽币", sym: "NZ$", rate: 4.35 },
+  CAD: { code: "CAD", name: "加元", sym: "C$", rate: 5.25 },
+  AED: { code: "AED", name: "迪拉姆", sym: "AED", rate: 1.96 },
+  VND: { code: "VND", name: "越南盾", sym: "₫", rate: 0.00029 },
+  IDR: { code: "IDR", name: "印尼盾", sym: "Rp", rate: 0.00046 }
+ };
+ const FX_ORDER = ["EUR", "JPY", "USD", "THB", "MYR", "SGD", "HKD", "MOP", "GBP", "CHF", "AUD", "NZD", "KRW", "CAD", "AED", "VND", "IDR"];
+
+ function fmtMoney(n) {
+  const v = Number(n) || 0;
+  return v.toLocaleString("en-US", { minimumFractionDigits: v % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 });
+ }
+
+ function fxSmallUnitHint(code, rate) {
+  const r = Number(rate) || 0;
+  if (!(r > 0 && r < 0.5)) return "";
+  const val100 = r * 100;
+  const digits = val100 < 0.1 ? 3 : 2;
+  return `即 100 ${code} ≈ ${val100.toFixed(digits)} 元`;
+ }
  const BCLS = {
   x: "btn-xs", d: "btn-xs btn-danger-ghost", s: "btn-xs btn-soft-sky",
   i: "btn-xs btn-soft-indigo", p: "btn-xs btn-primary", a: "btn-xs btn-soft-amber"
@@ -58,12 +92,13 @@
 
  function inferDayMode(d) {
   if (!d) return "drive";
-  if (d.transport_mode === "flight" || d.transport_mode === "train" || d.transport_mode === "drive") return d.transport_mode;
+  if (d.transport_mode === "flight" || d.transport_mode === "train" || d.transport_mode === "ferry" || d.transport_mode === "drive") return d.transport_mode;
   if (!d.dash) return "drive";
+  const dStr = Array.isArray(d.dash) ? d.dash.join(",") : String(d.dash).replace(/\s+/g, ",");
   const scan = [d.name, d.highway_path, d.transport_no].filter(Boolean).join(" ");
+  if (dStr === "3,5" || /⛴️|轮渡|渡轮|游船|航道|\bferry\b/i.test(scan)) return "ferry";
   if (/飞机|航班|航线|飞抵|直飞|机场|\b(?:CA|MU|CZ|HU|ZH|MF|3U|SC|FM|9C|HO|GS|JD|UO|AK|SQ|TR|CX|FD|SL|VN|TG|MH|OD|5J|PR)\d{2,4}\b/i.test(scan)) return "flight";
   if (/动卧|高铁|动车|火车|列车|城际|铁路|\bETS\d{2,4}\b|\b[GZKT]\d{1,4}\b|\bD\d{2,4}\b/i.test(scan)) return "train";
-  const dStr = Array.isArray(d.dash) ? d.dash.join(",") : String(d.dash).replace(/\s+/g, ",");
   return (dStr === "4,4" || dStr === "5,5") ? "train" : "flight";
  }
 
@@ -71,9 +106,18 @@
   const n = arr(d && d.spot_ids).length;
   const km = d && d.total_km ? " · " + d.total_km : "";
   const mode = inferDayMode(d);
-  const no = String((d && d.transport_no) || "").trim();
-  if (mode === "flight") return `✈️${no ? " " + no : " 飞机/航班"} · ${n} 站${km}`;
-  if (mode === "train") return `🚄${no ? " " + no : " 火车/高铁"} · ${n} 站${km}`;
+  const lrs = arr(d && d.leg_renders);
+  const ovs = arr(d && d.leg_modes).filter(m => m && m.mode && m.mode !== "inherit");
+  const modeIcons = { drive: "🚗", train: "🚄", flight: "✈️", ferry: "⛴️" };
+  const distinct = Array.from(new Set(lrs.length ? lrs.map(l => l && l.mode || mode) : [mode, ...ovs.map(o => o.mode)]));
+  if (distinct.length >= 2) {
+   return `${distinct.map(m => modeIcons[m] || "🚗").join("+")} 混合分段 · ${n} 站${km}`;
+  }
+  const eff = distinct[0] || mode;
+  const no = String((d && d.transport_no) || (ovs[0] && ovs[0].transport_no) || "").trim();
+  if (eff === "flight") return `✈️${no ? " " + no : " 飞机/航班"} · ${n} 站${km}`;
+  if (eff === "train") return `🚄${no ? " " + no : " 火车/高铁"} · ${n} 站${km}`;
+  if (eff === "ferry") return `⛴️${no ? " " + no : " 轮渡/游船"} · ${n} 站${km}`;
   return `🚗 ${n} 站${km}`;
  }
 
@@ -282,7 +326,8 @@
      sel(ea("day", "id", d.id, "transport_mode"), opts([
       ["drive", "🚗 实线 · 自驾/包车"],
       ["train", "🚄 虚线 · 火车/高铁"],
-      ["flight", "✈️ 虚线 · 飞机/航班"]
+      ["flight", "✈️ 虚线 · 飞机/航班"],
+      ["ferry", "⛴️ 点虚线 · 轮渡/游船"]
      ], tMode), "flex:1;")
     ));
 
@@ -296,19 +341,51 @@
          ["transport_no", "✈️ 航班号", { ph: "如：CA1831 / MU5102 / SQ807" }],
          ["transport_detail", "🕒 起降时刻 / 航站楼舱位（选填）", { span: 2, ph: "如：07:35 首都T3 → 11:50 樟宜T3 · 含20kg托运" }]
         ]))
-      : "");
+      : (tMode === "ferry"
+       ? div("transport-subbox is-ferry", F.rows(3, [
+          ["transport_no", "⛴️ 轮渡/船班名称", { ph: "如：琼州海峡轮渡 / 蜈支洲快艇" }],
+          ["transport_detail", "🕒 开船时刻 / 码头备注（选填）", { span: 2, ph: "如：09:30 徐闻港 → 11:00 新海港 · 汽车过海提前购票" }]
+         ]))
+       : ""));
 
-    const hwyLbl = tMode === "flight" ? "✈️ 起降机场 / 航线区间" : (tMode === "train" ? "🚄 乘车区间 / 途经车站" : "途经高速/国道");
-    const normLbl = tMode === "flight" ? "飞行时长" : (tMode === "train" ? "运行时长" : "平日耗时");
-    const festLbl = tMode === "flight" ? "值机/中转提示" : (tMode === "train" ? "候车/换乘提示" : "节假日耗时");
-    const congLbl = tMode === "drive" ? "避堵总结" : "乘车/乘机贴士（选填）";
+    const hwyLbl = tMode === "flight" ? "✈️ 起降机场 / 航线区间" : (tMode === "train" ? "🚄 乘车区间 / 途经车站" : (tMode === "ferry" ? "⛴️ 航道区间 / 起止码头" : "途经高速/国道"));
+    const normLbl = tMode === "flight" ? "飞行时长" : (tMode === "train" ? "运行时长" : (tMode === "ferry" ? "航行时长" : "平日耗时"));
+    const festLbl = tMode === "flight" ? "值机/中转提示" : (tMode === "train" ? "候车/换乘提示" : (tMode === "ferry" ? "候船/过海提示" : "节假日耗时"));
+    const congLbl = tMode === "drive" ? "避堵总结" : "乘车/乘机/乘船贴士（选填）";
+
+    const modeShortMap = { drive: "🚗自驾", train: "🚄高铁", flight: "✈️航班", ferry: "⛴️轮渡" };
+    const modeLabel = modeShortMap[tMode] || "🚗自驾";
+    const legModesArr = arr(d.leg_modes);
+    const legRendersArr = arr(d.leg_renders);
 
     const seq = mapOr(sids, (sid, j) => {
      const sp = smap.get(sid), isH = isHotelSpot(sp), sa = `${dA} data-idx="${j}"`;
-     return div("seq-item" + (isH ? " is-hotel" : ""),
+     const stopHtml = div("seq-item" + (isH ? " is-hotel" : ""),
       div("seq-item-left", `<span class="seq-num">${j + 1}</span><span class="seq-name">${isH ? "🏨" : "📍"} ${esc(sp ? (sp.short_name || sp.name) : sid)}</span>`, `style="cursor:pointer;" data-act="jump-spot" ${did(sid)}`) +
       div("seq-actions", btn("move-day-spot", "◀", "x", `${sa} data-dir="-1"${j === 0 ? " disabled" : ""}`) +
        btn("move-day-spot", "▶", "x", `${sa} data-dir="1"${j === sids.length - 1 ? " disabled" : ""}`) + btn("remove-day-spot", "移除", "d", sa)));
+     if (j >= sids.length - 1) return stopHtml;
+     const nextSid = sids[j + 1];
+     let ov = legModesArr.find(m => m && String(m.from_id) === sid && String(m.to_id) === nextSid);
+     if (!ov && legModesArr[j] && (!legModesArr[j].from_id || !legModesArr[j].to_id)) ov = legModesArr[j];
+     const lr = legRendersArr.find(x => x && String(x.from_id) === sid && String(x.to_id) === nextSid) || null;
+     const ovMode = (ov && ov.mode) ? String(ov.mode) : "inherit";
+     const effMode = ovMode !== "inherit" ? ovMode : ((lr && lr.mode) || tMode);
+     const legAttr = `data-entity="dayLeg" ${dA} data-from-id="${esc(sid)}" data-to-id="${esc(nextSid)}" data-leg-idx="${j}"`;
+     const legSelect = sel(`${legAttr} data-field="mode"`, opts([
+      ["inherit", `↳ 同当天默认 (${modeLabel})`],
+      ["drive", "🚗 自驾/包车 (实线)"],
+      ["train", "🚄 火车/高铁 (橙虚线)"],
+      ["flight", "✈️ 飞机/航班 (紫虚线)"],
+      ["ferry", "⛴️ 轮渡/快艇 (青点线)"]
+     ], ovMode), "width:auto;min-width:146px;");
+     const showNo = effMode === "train" || effMode === "flight" || effMode === "ferry";
+     const noVal = (ov && ov.transport_no != null) ? ov.transport_no : (ovMode !== "inherit" && lr ? (lr.transport_no || "") : "");
+     const noInp = showNo
+      ? rawInp(`${legAttr} data-field="transport_no"`, noVal, { cls: "inp inp-sm seq-leg-no", ph: "该段航班/车次/船班(选填)" })
+      : "";
+     return stopHtml + div(`seq-leg-row mode-${esc(effMode)}${ovMode !== "inherit" ? " is-override" : ""}`,
+      `<span class="seq-leg-tag">⇣ 第${j + 1}段</span>` + legSelect + noInp);
     }, hint("当天暂无串联站点。"));
 
     const topRows = F.rows(3, [
@@ -482,26 +559,82 @@
  function renderStep7(project, ui) {
   const p = project || {}, st = ui || {}, exp = p.expenses || {};
   const cats = arr(exp.categories), daily = arr(exp.daily);
+  const fxRates = (exp.fxRates && typeof exp.fxRates === "object") ? exp.fxRates : {};
+  const fxEntries = Object.entries(fxRates).filter(([code]) => code && code !== "CNY");
+  const activeFxCodes = fxEntries.map(([code]) => code);
+  const nextAddCode = FX_ORDER.find(c => !fxRates[c]) || "EUR";
+  const allCurList = ["CNY", ...activeFxCodes, ...FX_ORDER.filter(c => !activeFxCodes.includes(c))];
+  const curSelOpts = cur => opts(allCurList.map(code => {
+   const m = FX_DEFAULTS[code];
+   return [code, m ? `${code} ${m.sym}` : code];
+  }), cur || "CNY");
+
+  const fxBox = div("fx-subbox",
+   div("field-label", `<span>💱 出境游多币种汇率折算</span><span class="field-hint">基准结算币种：人民币 CNY (¥)</span>`, `style="margin-bottom:6px;"`) +
+   ig(
+    `<select class="sel sel-sm" id="selAddFxCurrency" style="flex:1;">` +
+    opts(FX_ORDER.map(code => {
+     const m = FX_DEFAULTS[code];
+     return [code, `${code} ${m.name} (${m.sym} · 参考 ${m.rate})`];
+    }), nextAddCode) +
+    `</select>` +
+    btn("add-fx-rate", "+ 添加外币汇率", "i"),
+    fxEntries.length ? "margin-bottom:7px;" : ""
+   ) +
+   (fxEntries.length ? div("fx-rate-list", fxEntries.map(([code, rVal]) => {
+    const m = FX_DEFAULTS[code] || { code, name: code, rate: 1 };
+    const rateNum = Number(rVal) || m.rate;
+    const uHint = fxSmallUnitHint(code, rateNum);
+    return div("fx-rate-row",
+     `<span class="fx-rate-lbl">1 <b>${esc(code)} ${esc(m.name)}</b> =</span>` +
+     rawInp(`data-entity="fxRate" data-code="${esc(code)}" data-field="rate"`, rateNum, { type: "number", step: "0.0001", min: 0, cls: "inp inp-sm fx-rate-inp" }) +
+     `<span class="fx-rate-unit">元 (CNY)</span>` +
+     `<span class="fx-rate-hint">${esc(uHint)}</span>` +
+     btn("del-fx-rate", "✕", "d", `data-code="${esc(code)}"`),
+     `data-fx-row="${esc(code)}"`);
+   }).join("")) : "")
+  );
+
   const base = Math.max(Number(exp.total) || 0, cats.reduce((a, c) => a + (Number(c.amount) || 0), 0), 1);
   const fn = st.exportFilename || (((p.meta && p.meta.brandTitle) || "旅行攻略地图").replace(/[\\/:*?"<>|\s]+/g, "_") + ".html");
   const E = bindPath("expenses.", { panelTitle: exp.panelTitle || "费用总览", total: Number(exp.total) || 0, currencyUnit: exp.currencyUnit || "元", note: exp.note || "" }, 1);
 
   const expHtml = swRow("启用费用账单模块", "展示分项占比条与每日明细", "expenses.enabled", exp.enabled) +
    E.rows(3, ["panelTitle:标题", ["total", "总额", { type: "number", step: "0.01" }], "currencyUnit:单位|note*3:说明"]) +
+   fxBox +
    (cats.length ? div("expense-bar-preview", cats.map(c => `<span style="width:${Math.max(2, ((Number(c.amount) || 0) / base) * 100).toFixed(1)}%;background:${esc(c.color || "#0284c7")}"></span>`).join("")) : "") +
    rowHdr(`📊 分类支出 (${cats.length})`, "add-expense-cat", "+ 新增分类") +
-   cats.map((c, i) => iRow("expenseCat", i, "del-expense-cat", [
-    ["name", c.name, { st: "flex:1;", ph: "分类" }],
-    ["amount", Number(c.amount) || 0, { type: "number", st: "width:84px;" }],
-    ["percent", c.percent != null ? c.percent : "", { type: "number", step: "0.1", st: "width:58px;", ph: "%" }]
-   ], clr(ea("expenseCat", "idx", i, "color"), c.color || "#0284c7"))).join("") +
+   cats.map((c, i) => {
+    const cur = String(c.currency || "CNY").toUpperCase();
+    const isFx = cur !== "CNY";
+    const inpVal = isFx ? (Number(c.origAmount != null ? c.origAmount : c.amount) || 0) : (Number(c.amount) || 0);
+    return ig(
+     clr(ea("expenseCat", "idx", i, "color"), c.color || "#0284c7") +
+     rawInp(ea("expenseCat", "idx", i, "name"), c.name, { st: "flex:1;min-width:68px;", ph: "分类" }) +
+     sel(ea("expenseCat", "idx", i, "currency"), curSelOpts(cur), "width:84px;padding:4px 4px;") +
+     rawInp(ea("expenseCat", "idx", i, isFx ? "origAmount" : "amount"), inpVal, { type: "number", step: "0.01", st: "width:78px;" }) +
+     (isFx ? `<span class="fx-cny-pill" data-fx-pill="cat_${i}">≈ ¥${esc(fmtMoney(c.amount))}</span>` : "") +
+     rawInp(ea("expenseCat", "idx", i, "percent"), c.percent != null ? c.percent : "", { type: "number", step: "0.1", st: "width:54px;", ph: "%" }) +
+     btn("del-expense-cat", "✕", "d", `data-idx="${i}"`),
+     "margin-bottom:5px;flex-wrap:wrap;"
+    );
+   }).join("") +
    rowHdr(`📅 每日明细 (${daily.length})`, "add-expense-daily", "+ 新增明细") +
-   daily.map((r, i) => iRow("expenseDaily", i, "del-expense-daily", [
-    ["day", r.day, { st: "width:48px;", ph: "D1" }],
-    ["date", r.date, { st: "width:68px;", ph: "日期" }],
-    ["route", r.route, { st: "flex:1;", ph: "说明" }],
-    ["amount", Number(r.amount) || 0, { type: "number", st: "width:80px;" }]
-   ])).join("");
+   daily.map((r, i) => {
+    const cur = String(r.currency || "CNY").toUpperCase();
+    const isFx = cur !== "CNY";
+    const inpVal = isFx ? (Number(r.origAmount != null ? r.origAmount : r.amount) || 0) : (Number(r.amount) || 0);
+    return ig(
+     rawInp(ea("expenseDaily", "idx", i, "day"), r.day, { st: "width:46px;", ph: "D1" }) +
+     rawInp(ea("expenseDaily", "idx", i, "date"), r.date, { st: "width:62px;", ph: "日期" }) +
+     rawInp(ea("expenseDaily", "idx", i, "route"), r.route, { st: "flex:1;min-width:70px;", ph: "说明" }) +
+     sel(ea("expenseDaily", "idx", i, "currency"), curSelOpts(cur), "width:84px;padding:4px 4px;") +
+     rawInp(ea("expenseDaily", "idx", i, isFx ? "origAmount" : "amount"), inpVal, { type: "number", step: "0.01", st: "width:76px;" }) +
+     (isFx ? `<span class="fx-cny-pill" data-fx-pill="daily_${i}">≈ ¥${esc(fmtMoney(r.amount))}</span>` : "") +
+     btn("del-expense-daily", "✕", "d", `data-idx="${i}"`),
+     "margin-bottom:5px;flex-wrap:wrap;"
+    );
+   }).join("");
 
   const expCenter = renderHealthChecklist(p) +
    fld("导出 HTML 文件名", rawInp(`id="inpExportFilename" data-act="export-filename-input"`, fn, { cls: "inp" }), 0, "margin-top:10px;") +
@@ -510,12 +643,13 @@
     btn("export-html", "🚀 生成并下载独立 HTML", "btn-primary") +
     btn("save-json", "💾 导出工程 JSON", "btn-soft-indigo"), `style="margin:10px 0 0;"`);
 
-  const hasExpData = Boolean(Number(exp.total) || cats.length || daily.length);
+  const hasExpData = Boolean(Number(exp.total) || cats.length || daily.length || fxEntries.length);
   return card("💰 预算账单", ig((hasExpData ? btn("clear-expenses", "🗑️ 清空账单", "d") : "") + btn("recalc-expenses", "🔄 自动汇总重算", "s")), expHtml) +
    card("🩺 工程健康检查清单 & 🚀 导出中心", "", expCenter, "border-color:var(--sky-border);background:#f8fcff;");
  }
 
  const StudioPanels = {
+  FX_DEFAULTS, fmtMoney, fxSmallUnitHint,
   esc, isHotelSpot, extractDateNote, composeDayTitle, inferDayMode, formatDaySub,
   renderLocatorWidget, renderHealthChecklist,
   renderStep1, renderStep2, renderStep3, renderStep4, renderStep5, renderStep6, renderStep7
